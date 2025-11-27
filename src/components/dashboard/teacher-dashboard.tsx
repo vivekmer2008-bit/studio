@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AttendanceTable } from "./attendance-table";
-import { Clapperboard, Copy, X, PlusCircle,ChevronDown, ChevronUp } from "lucide-react";
+import { Clapperboard, Copy, X, PlusCircle, ChevronDown } from "lucide-react";
 import type { User, AttendanceRecord, Session } from "@/lib/types";
 import { useToast } from "@/hooks/use-toast";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -184,13 +184,13 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                 <>
                     <Collapsible defaultOpen className="mb-6">
                         <CollapsibleTrigger asChild>
-                            <Button variant="outline" className="w-full justify-between mb-2">
-                               <span>Session Details & QR Code</span>
-                               <ChevronDown className="h-4 w-4" />
-                           </Button>
+                             <Button variant="outline" className="w-full justify-between mb-2">
+                                <span>Session Details &amp; QR Code</span>
+                                <ChevronDown className="h-4 w-4" />
+                            </Button>
                         </CollapsibleTrigger>
                         <CollapsibleContent>
-                             <Card className="mb-6">
+                             <Card>
                                 <CardHeader className="flex flex-row items-center justify-between">
                                     <CardTitle>Session Details</CardTitle>
                                      <Button onClick={() => endSession(selectedSessionCode)} variant="destructive">
