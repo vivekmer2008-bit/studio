@@ -54,6 +54,13 @@ const defaultUsers = [
     role: "student" as const,
     password: "123123",
   },
+  {
+    id: "2",
+    name: "urvish",
+    email: "urvish123@gmail.com",
+    role: "teacher" as const,
+    password: "123123",
+  },
 ];
 
 
