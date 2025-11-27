@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { KeyRound, QrCode, MapPin, CheckCircle, Loader2 } from "lucide-react";
-import type { User } from "@/lib/types";
+import type { User, AttendanceRecord, Session } from "@/lib/types";
 import { useToast } from "@/hooks/use-toast";
 
 interface StudentDashboardProps {
@@ -43,7 +43,25 @@ export function StudentDashboard({ user }: StudentDashboardProps) {
   };
 
   const handleMarkAttendance = async (method: "code" | "qr") => {
-    if (method === 'code' && code.length !== 6) {
+    let sessionCode = code;
+    if (method === 'qr') {
+        // In a real app, this would come from a QR scanner library.
+        // We'll simulate it by reading the code from active session.
+        const activeSessionString = localStorage.getItem("active_session");
+        if (activeSessionString) {
+            const activeSession: Session = JSON.parse(activeSessionString);
+            sessionCode = activeSession.code;
+        } else {
+             toast({
+                title: "No Active Session",
+                description: "The teacher has not started a session yet.",
+                variant: "destructive",
+            });
+            return;
+        }
+    }
+
+    if (method === 'code' && sessionCode.length !== 6) {
         toast({
             title: "Invalid Code",
             description: "Please enter a valid 6-digit code.",
@@ -56,13 +74,45 @@ export function StudentDashboard({ user }: StudentDashboardProps) {
     setAttendanceMarked(false);
 
     try {
+      // Check for active session
+      const activeSessionString = localStorage.getItem("active_session");
+      if (!activeSessionString) {
+        throw new Error("No active attendance session found.");
+      }
+      
+      const activeSession: Session = JSON.parse(activeSessionString);
+      if (activeSession.code !== sessionCode) {
+        throw new Error("The entered code is incorrect.");
+      }
+
       toast({ title: "Getting your location..." });
       const userLocation = await getLocation();
 
-      // Simulate API call
-      await new Promise(res => setTimeout(res, 1500));
+      const newRecord: Omit<AttendanceRecord, 'id'> = {
+        studentName: user.name,
+        timestamp: new Date(),
+        location: userLocation,
+        sessionCode: activeSession.code,
+      };
 
-      console.log(`Attendance marked for ${user.name} via ${method} from`, userLocation);
+      // Get existing records, add the new one, and save back
+      const existingRecordsString = localStorage.getItem("attendance_records");
+      const existingRecords: AttendanceRecord[] = existingRecordsString ? JSON.parse(existingRecordsString) : [];
+      
+      if(existingRecords.some(r => r.studentName === user.name && r.sessionCode === activeSession.code)) {
+          toast({
+              title: "Already Marked",
+              description: "You have already marked your attendance for this session.",
+              variant: "default",
+          });
+          setAttendanceMarked(true);
+          return;
+      }
+
+      const newId = `att-${Date.now()}-${user.id}`;
+      const updatedRecords = [...existingRecords, { ...newRecord, id: newId }];
+      localStorage.setItem("attendance_records", JSON.stringify(updatedRecords));
+
       setAttendanceMarked(true);
       toast({
         title: "Success!",

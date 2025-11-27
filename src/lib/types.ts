@@ -13,4 +13,12 @@ export interface AttendanceRecord {
     lat: number;
     lng: number;
   } | null;
+  sessionCode: string;
+}
+
+export interface Session {
+  code: string;
+  department: string;
+  semester: string;
+  subject: string;
 }

@@ -17,19 +17,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AttendanceTable } from "./attendance-table";
 import { Clapperboard, Copy, QrCode, X } from "lucide-react";
-import type { User, AttendanceRecord } from "@/lib/types";
+import type { User, AttendanceRecord, Session } from "@/lib/types";
 import { useToast } from "@/hooks/use-toast";
-
-const mockStudentNames = ["Alice Johnson", "Bob Williams", "Charlie Brown", "Diana Miller", "Ethan Davis", "Fiona Garcia"];
 
 interface TeacherDashboardProps {
   user: User;
-}
-
-interface SessionDetails {
-  department: string;
-  semester: string;
-  subject: string;
 }
 
 export function TeacherDashboard({ user }: TeacherDashboardProps) {
@@ -38,37 +30,43 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
   const [qrCodeUrl, setQrCodeUrl] = useState("");
   const [showSessionDialog, setShowSessionDialog] = useState(false);
   const [attendees, setAttendees] = useState<AttendanceRecord[]>([]);
-  const [sessionDetails, setSessionDetails] = useState<SessionDetails | null>(null);
+  const [sessionDetails, setSessionDetails] = useState<Omit<Session, 'code'> | null>(null);
   const [department, setDepartment] = useState("");
   const [semester, setSemester] = useState("");
   const [subject, setSubject] = useState("");
   const [showCreateSessionDialog, setShowCreateSessionDialog] = useState(false);
   
   const { toast } = useToast();
+  
+  useEffect(() => {
+    // Check for an existing session when the component mounts
+    const activeSession = localStorage.getItem("active_session");
+    if (activeSession) {
+      const session: Session = JSON.parse(activeSession);
+      setSessionCode(session.code);
+      setQrCodeUrl(`https://api.qrserver.com/v1/create-qr-code/?size=256x256&data=${session.code}&qzone=1&color=102-102-102&bgcolor=225-245-254`);
+      setSessionDetails({ department: session.department, semester: session.semester, subject: session.subject });
+      setSessionActive(true);
+    }
+  }, []);
 
   useEffect(() => {
     let interval: NodeJS.Timeout;
     if (sessionActive) {
-      // Simulate students joining every few seconds
+      // Periodically check for new attendance records
       interval = setInterval(() => {
-        setAttendees((prev) => {
-          if (prev.length >= mockStudentNames.length) {
-            clearInterval(interval);
-            return prev;
-          }
-          const newStudentName = mockStudentNames[prev.length];
-          const newAttendee: AttendanceRecord = {
-            id: `att-${Date.now()}`,
-            studentName: newStudentName,
-            timestamp: new Date(),
-            location: {
-              lat: 40.7128 + (Math.random() - 0.5) * 0.01,
-              lng: -74.0060 + (Math.random() - 0.5) * 0.01,
-            },
-          };
-          return [newAttendee, ...prev];
-        });
-      }, 5000);
+        const records = localStorage.getItem("attendance_records");
+        if (records) {
+          const parsedRecords: AttendanceRecord[] = JSON.parse(records).map((r: any) => ({...r, timestamp: new Date(r.timestamp)}));
+           // Filter records for the current session code
+           const activeSession = localStorage.getItem("active_session");
+           if(activeSession){
+            const currentSessionCode = JSON.parse(activeSession).code;
+            const sessionRecords = parsedRecords.filter(r => r.sessionCode === currentSessionCode);
+            setAttendees(sessionRecords.sort((a,b) => b.timestamp.getTime() - a.timestamp.getTime()));
+           }
+        }
+      }, 2000); // Check every 2 seconds
     }
     return () => clearInterval(interval);
   }, [sessionActive]);
@@ -85,6 +83,12 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
     const code = Math.floor(100000 + Math.random() * 900000).toString();
     const url = `https://api.qrserver.com/v1/create-qr-code/?size=256x256&data=${code}&qzone=1&color=102-102-102&bgcolor=225-245-254`;
 
+    const newSession: Session = { code, department, semester, subject };
+    localStorage.setItem("active_session", JSON.stringify(newSession));
+    // Clear previous session's attendance
+    localStorage.removeItem("attendance_records");
+
+
     setSessionCode(code);
     setQrCodeUrl(url);
     setSessionDetails({ department, semester, subject });
@@ -95,6 +99,7 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
   };
 
   const endSession = () => {
+    localStorage.removeItem("active_session");
     setSessionActive(false);
     setSessionCode("");
     setQrCodeUrl("");
