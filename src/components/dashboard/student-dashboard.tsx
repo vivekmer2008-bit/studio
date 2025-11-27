@@ -115,6 +115,7 @@ export function StudentDashboard({ user }: StudentDashboardProps) {
 
       const newRecord: Omit<AttendanceRecord, 'id'> = {
         studentName: user.name,
+        enrollmentNumber: user.enrollmentNumber,
         timestamp: new Date(),
         location: userLocation,
         sessionCode: activeSession.code,

@@ -44,7 +44,17 @@ const signupSchema = z.object({
   email: z.string().email({ message: "Invalid email address." }),
   password: z.string().min(6, { message: "Password must be at least 6 characters." }),
   role: z.enum(["teacher", "student"], { required_error: "You must select a role." }),
+  enrollmentNumber: z.string().optional(),
+}).refine(data => {
+    if (data.role === 'student' && !data.enrollmentNumber) {
+        return false;
+    }
+    return true;
+}, {
+    message: "Enrollment number is required for students.",
+    path: ["enrollmentNumber"],
 });
+
 
 const defaultUsers = [
   {
@@ -53,6 +63,7 @@ const defaultUsers = [
     email: "vivekmer2008@gmail.com",
     role: "student" as const,
     password: "123123",
+    enrollmentNumber: "STU-001"
   },
   {
     id: "2",
@@ -96,8 +107,10 @@ export function AuthCard() {
 
   const signupForm = useForm<z.infer<typeof signupSchema>>({
     resolver: zodResolver(signupSchema),
-    defaultValues: { name: "", email: "", password: "", role: undefined },
+    defaultValues: { name: "", email: "", password: "", role: undefined, enrollmentNumber: "" },
   });
+
+  const role = signupForm.watch("role");
 
   function onLoginSubmit(values: z.infer<typeof loginSchema>) {
     const users = getMockUsers();
@@ -253,6 +266,21 @@ export function AuthCard() {
                     </FormItem>
                   )}
                 />
+                {role === 'student' && (
+                <FormField
+                  control={signupForm.control}
+                  name="enrollmentNumber"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Enrollment Number</FormLabel>
+                      <FormControl>
+                        <Input placeholder="STU-12345" {...field} value={field.value || ''} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                )}
                 <Button type="submit" className="w-full" disabled={signupForm.formState.isSubmitting}>
                   <UserPlus />
                   Sign Up

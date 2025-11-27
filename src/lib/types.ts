@@ -3,11 +3,13 @@ export interface User {
   name: string;
   email: string;
   role: "teacher" | "student";
+  enrollmentNumber?: string;
 }
 
 export interface AttendanceRecord {
   id: string;
   studentName: string;
+  enrollmentNumber?: string;
   timestamp: Date;
   location: {
     lat: number;

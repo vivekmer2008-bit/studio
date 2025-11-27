@@ -36,6 +36,7 @@ export function AttendanceTable({ attendees }: AttendanceTableProps) {
           <TableHeader>
             <TableRow>
               <TableHead>Student Name</TableHead>
+              <TableHead>Enrollment No.</TableHead>
               <TableHead>Time</TableHead>
               <TableHead>Location</TableHead>
               <TableHead className="text-right">Status</TableHead>
@@ -46,6 +47,7 @@ export function AttendanceTable({ attendees }: AttendanceTableProps) {
               attendees.map((record, index) => (
                 <TableRow key={record.id} className="animate-in fade-in-0 slide-in-from-top-4 duration-500">
                   <TableCell className="font-medium">{record.studentName}</TableCell>
+                  <TableCell>{record.enrollmentNumber || "N/A"}</TableCell>
                   <TableCell>{format(record.timestamp, "p")}</TableCell>
                   <TableCell className="text-xs">
                     {record.location ? (
@@ -66,7 +68,7 @@ export function AttendanceTable({ attendees }: AttendanceTableProps) {
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={4} className="h-24 text-center">
+                <TableCell colSpan={5} className="h-24 text-center">
                   No students have checked in yet.
                 </TableCell>
               </TableRow>
