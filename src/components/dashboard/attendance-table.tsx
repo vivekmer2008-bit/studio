@@ -44,11 +44,11 @@ export function AttendanceTable({ attendees }: AttendanceTableProps) {
           </TableHeader>
           <TableBody>
             {attendees.length > 0 ? (
-              attendees.map((record, index) => (
+              attendees.map((record) => (
                 <TableRow key={record.id} className="animate-in fade-in-0 slide-in-from-top-4 duration-500">
                   <TableCell className="font-medium">{record.studentName}</TableCell>
                   <TableCell>{record.enrollmentNumber || "N/A"}</TableCell>
-                  <TableCell>{format(record.timestamp, "p")}</TableCell>
+                  <TableCell>{format(new Date(record.timestamp), "p")}</TableCell>
                   <TableCell className="text-xs">
                     {record.location ? (
                       <div className="flex items-center gap-1">

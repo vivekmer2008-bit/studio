@@ -48,9 +48,9 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
     const interval = setInterval(() => {
       const recordsString = localStorage.getItem("attendance_records");
       if (recordsString) {
-        const allRecords: AttendanceRecord[] = JSON.parse(recordsString).map((r: any) => ({...r, timestamp: new Date(r.timestamp)}));
+        const allRecords: AttendanceRecord[] = JSON.parse(recordsString);
         const sessionRecords = allRecords.filter(r => r.sessionCode === selectedSessionCode);
-        setAttendees(sessionRecords.sort((a,b) => b.timestamp.getTime() - a.timestamp.getTime()));
+        setAttendees(sessionRecords.sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()));
       }
     }, 2000); // Poll every 2 seconds
 
