@@ -4,19 +4,10 @@ import { useState, useEffect } from "react";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AttendanceTable } from "./attendance-table";
-import { Clapperboard, Copy, QrCode, X } from "lucide-react";
+import { Clapperboard, Copy, X } from "lucide-react";
 import type { User, AttendanceRecord, Session } from "@/lib/types";
 import { useToast } from "@/hooks/use-toast";
 
@@ -28,13 +19,11 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
   const [sessionActive, setSessionActive] = useState(false);
   const [sessionCode, setSessionCode] = useState("");
   const [qrCodeUrl, setQrCodeUrl] = useState("");
-  const [showSessionDialog, setShowSessionDialog] = useState(false);
   const [attendees, setAttendees] = useState<AttendanceRecord[]>([]);
   const [sessionDetails, setSessionDetails] = useState<Omit<Session, 'code'> | null>(null);
   const [department, setDepartment] = useState("");
   const [semester, setSemester] = useState("");
   const [subject, setSubject] = useState("");
-  const [showCreateSessionDialog, setShowCreateSessionDialog] = useState(false);
   
   const { toast } = useToast();
   
@@ -93,9 +82,11 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
     setQrCodeUrl(url);
     setSessionDetails({ department, semester, subject });
     setSessionActive(true);
-    setShowCreateSessionDialog(false); // Close the form dialog
-    setShowSessionDialog(true); // Show the QR code dialog
     setAttendees([]);
+     toast({
+      title: "Session Created!",
+      description: "Your new attendance session is live.",
+    });
   };
 
   const endSession = () => {
@@ -125,50 +116,10 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
           <h1 className="text-3xl font-bold tracking-tight">Welcome, {user.name}</h1>
           <p className="text-muted-foreground">Here's what's happening today.</p>
         </div>
-        {!sessionActive ? (
-            <Dialog open={showCreateSessionDialog} onOpenChange={setShowCreateSessionDialog}>
-              <DialogTrigger asChild>
-                <Button size="lg">
-                  <Clapperboard className="mr-2 h-5 w-5" />
-                  Create New Session
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="sm:max-w-[425px]">
-                <DialogHeader>
-                  <DialogTitle>Create New Session</DialogTitle>
-                  <DialogDescription>
-                    Enter the details for your attendance session.
-                  </DialogDescription>
-                </DialogHeader>
-                <div className="grid gap-4 py-4">
-                  <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="department" className="text-right">
-                      Department
-                    </Label>
-                    <Input id="department" value={department} onChange={(e) => setDepartment(e.target.value)} className="col-span-3" placeholder="e.g. Computer Science" />
-                  </div>
-                  <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="semester" className="text-right">
-                      Semester
-                    </Label>
-                    <Input id="semester" value={semester} onChange={(e) => setSemester(e.target.value)} className="col-span-3" placeholder="e.g. 5th" />
-                  </div>
-                  <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="subject" className="text-right">
-                      Subject
-                    </Label>
-                    <Input id="subject" value={subject} onChange={(e) => setSubject(e.target.value)} className="col-span-3" placeholder="e.g. Web Development" />
-                  </div>
-                </div>
-                <DialogFooter>
-                  <Button onClick={handleCreateSession}>Create Session</Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-        ) : (
+        {sessionActive && (
           <Button onClick={endSession} variant="destructive" size="lg">
             <X className="mr-2 h-5 w-5" />
-            End Session
+            End Current Session
           </Button>
         )}
       </div>
@@ -185,7 +136,7 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
             </CardHeader>
             <CardContent className="flex flex-col items-center gap-6">
               {sessionDetails && (
-                <div className="text-center text-sm w-full space-y-2">
+                <div className="text-center text-sm w-full space-y-2 rounded-lg bg-muted p-4">
                     <p><strong>Department:</strong> {sessionDetails.department}</p>
                     <p><strong>Semester:</strong> {sessionDetails.semester}</p>
                     <p><strong>Subject:</strong> {sessionDetails.subject}</p>
@@ -219,76 +170,35 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
           </Card>
         </div>
       ) : (
-        <Card className="text-center py-20">
+        <Card className="mx-auto max-w-2xl">
           <CardHeader>
-            <CardTitle className="text-2xl">No Active Session</CardTitle>
-            <CardDescription>Create a new session to start taking attendance.</CardDescription>
+            <CardTitle className="text-2xl">Create New Session</CardTitle>
+            <CardDescription>
+              Create a new session to start taking attendance. Fill out the details below.
+            </CardDescription>
           </CardHeader>
           <CardContent>
-             <Dialog open={showCreateSessionDialog} onOpenChange={setShowCreateSessionDialog}>
-              <DialogTrigger asChild>
-                <Button>
-                  <Clapperboard className="mr-2 h-4 w-4" />
-                  Start a Session
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="sm:max-w-[425px]">
-                <DialogHeader>
-                  <DialogTitle>Create New Session</DialogTitle>
-                  <DialogDescription>
-                    Enter the details for your attendance session.
-                  </DialogDescription>
-                </DialogHeader>
-                <div className="grid gap-4 py-4">
-                  <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="department-modal" className="text-right">
-                      Department
-                    </Label>
-                    <Input id="department-modal" value={department} onChange={(e) => setDepartment(e.target.value)} className="col-span-3" placeholder="e.g. Computer Science" />
-                  </div>
-                  <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="semester-modal" className="text-right">
-                      Semester
-                    </Label>
-                    <Input id="semester-modal" value={semester} onChange={(e) => setSemester(e.target.value)} className="col-span-3" placeholder="e.g. 5th" />
-                  </div>
-                  <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="subject-modal" className="text-right">
-                      Subject
-                    </Label>
-                    <Input id="subject-modal" value={subject} onChange={(e) => setSubject(e.target.value)} className="col-span-3" placeholder="e.g. Web Development" />
-                  </div>
-                </div>
-                <DialogFooter>
-                  <Button onClick={handleCreateSession}>Create Session</Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
+            <div className="grid gap-6">
+              <div className="grid gap-2">
+                <Label htmlFor="department">Department</Label>
+                <Input id="department" value={department} onChange={(e) => setDepartment(e.target.value)} placeholder="e.g. Computer Science" />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="semester">Semester</Label>
+                <Input id="semester" value={semester} onChange={(e) => setSemester(e.target.value)} placeholder="e.g. 5th" />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="subject">Subject</Label>
+                <Input id="subject" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Web Development" />
+              </div>
+              <Button onClick={handleCreateSession} size="lg">
+                <Clapperboard className="mr-2 h-5 w-5" />
+                Start New Session
+              </Button>
+            </div>
           </CardContent>
         </Card>
       )}
-
-      <Dialog open={showSessionDialog} onOpenChange={setShowSessionDialog}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Session Created!</DialogTitle>
-            <DialogDescription>
-              Share this code or QR with your students for them to mark their attendance.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col items-center justify-center gap-4 py-4">
-            <p className="text-sm text-muted-foreground">6-Digit Code</p>
-            <p className="text-5xl font-bold tracking-widest font-mono">{sessionCode}</p>
-            <Button variant="outline" size="sm" onClick={copyCode}>
-              <Copy className="mr-2 h-4 w-4" />
-              Copy Code
-            </Button>
-            <div className="mt-4 p-4 bg-white rounded-lg border">
-              {qrCodeUrl && <Image src={qrCodeUrl} alt="Session QR Code" width={256} height={256} />}
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
