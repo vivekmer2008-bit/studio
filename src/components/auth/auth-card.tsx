@@ -63,7 +63,7 @@ const defaultUsers = [
     email: "vivekmer2008@gmail.com",
     role: "student" as const,
     password: "123123",
-    enrollmentNumber: "STU-001"
+    enrollmentNumber: "27"
   },
   {
     id: "2",
