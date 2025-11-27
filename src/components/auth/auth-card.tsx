@@ -1,3 +1,4 @@
+
 "use client";
 
 import { z } from "zod";
@@ -31,6 +32,7 @@ import {
 } from "@/components/ui/select";
 import { LogIn, UserPlus } from "lucide-react";
 import type { User } from "@/lib/types";
+import { useToast } from "@/hooks/use-toast";
 
 const loginSchema = z.object({
   email: z.string().email({ message: "Invalid email address." }),
@@ -44,10 +46,22 @@ const signupSchema = z.object({
   role: z.enum(["teacher", "student"], { required_error: "You must select a role." }),
 });
 
+// Mock user store
+const getMockUsers = (): (User & { password: string })[] => {
+  if (typeof window === "undefined") return [];
+  const users = localStorage.getItem("mock_users");
+  return users ? JSON.parse(users) : [];
+};
+
+const saveMockUsers = (users: (User & { password: string })[]) => {
+  localStorage.setItem("mock_users", JSON.stringify(users));
+};
+
 export function AuthCard() {
   const router = useRouter();
+  const { toast } = useToast();
 
-  const handleAuth = (user: User) => {
+  const handleAuthSuccess = (user: User) => {
     localStorage.setItem("user", JSON.stringify(user));
     router.push("/dashboard");
   };
@@ -63,18 +77,40 @@ export function AuthCard() {
   });
 
   function onLoginSubmit(values: z.infer<typeof loginSchema>) {
-    console.log("Login attempt:", values);
-    // Mock authentication: find a user that could match
-    const role = values.email.includes("teacher") ? "teacher" : "student";
-    const name = role === "teacher" ? "Dr. Smith" : "John Doe";
-    const user: User = { id: "1", name, email: values.email, role };
-    handleAuth(user);
+    const users = getMockUsers();
+    const foundUser = users.find(
+      (u) => u.email === values.email && u.password === values.password
+    );
+
+    if (foundUser) {
+      const { password, ...userToSave } = foundUser;
+      handleAuthSuccess(userToSave);
+    } else {
+      toast({
+        title: "Login Failed",
+        description: "Invalid email or password.",
+        variant: "destructive",
+      });
+    }
   }
 
   function onSignupSubmit(values: z.infer<typeof signupSchema>) {
-    console.log("Signup attempt:", values);
-    const user: User = { id: Date.now().toString(), ...values };
-    handleAuth(user);
+    const users = getMockUsers();
+    if (users.some((u) => u.email === values.email)) {
+      toast({
+        title: "Signup Failed",
+        description: "An account with this email already exists.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const newUser = { id: Date.now().toString(), ...values };
+    users.push(newUser);
+    saveMockUsers(users);
+
+    const { password, ...userToSave } = newUser;
+    handleAuthSuccess(userToSave);
   }
 
   return (
