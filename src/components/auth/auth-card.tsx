@@ -46,10 +46,26 @@ const signupSchema = z.object({
   role: z.enum(["teacher", "student"], { required_error: "You must select a role." }),
 });
 
+const defaultUsers = [
+  {
+    id: "1",
+    name: "vivek",
+    email: "vivekmer2008@gmail.com",
+    role: "student" as const,
+    password: "123123",
+  },
+];
+
+
 // Mock user store
 const getMockUsers = (): (User & { password: string })[] => {
   if (typeof window === "undefined") return [];
   const users = localStorage.getItem("mock_users");
+  if (!users) {
+    const initialUsers = defaultUsers;
+    saveMockUsers(initialUsers);
+    return initialUsers;
+  }
   return users ? JSON.parse(users) : [];
 };
 
