@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from "react";
@@ -85,6 +86,30 @@ export function StudentDashboard({ user }: StudentDashboardProps) {
         throw new Error("The entered code is incorrect.");
       }
 
+      // Get existing records
+      const existingRecordsString = localStorage.getItem("attendance_records");
+      const existingRecords: AttendanceRecord[] = existingRecordsString ? JSON.parse(existingRecordsString) : [];
+      
+      // Check if this student has already marked attendance for this session
+      const alreadyMarked = existingRecords.some(
+        (record) => record.studentName === user.name && record.sessionCode === activeSession.code
+      );
+
+      if(alreadyMarked) {
+          toast({
+              title: "Already Marked",
+              description: "You have already marked your attendance for this session.",
+              variant: "default",
+          });
+          setAttendanceMarked(true);
+          // We can find the location from the existing record to display it again.
+          const existingRecord = existingRecords.find(r => r.studentName === user.name && r.sessionCode === activeSession.code);
+          if (existingRecord?.location) {
+            setLocation(existingRecord.location);
+          }
+          return;
+      }
+
       toast({ title: "Getting your location..." });
       const userLocation = await getLocation();
 
@@ -94,20 +119,6 @@ export function StudentDashboard({ user }: StudentDashboardProps) {
         location: userLocation,
         sessionCode: activeSession.code,
       };
-
-      // Get existing records, add the new one, and save back
-      const existingRecordsString = localStorage.getItem("attendance_records");
-      const existingRecords: AttendanceRecord[] = existingRecordsString ? JSON.parse(existingRecordsString) : [];
-      
-      if(existingRecords.some(r => r.studentName === user.name && r.sessionCode === activeSession.code)) {
-          toast({
-              title: "Already Marked",
-              description: "You have already marked your attendance for this session.",
-              variant: "default",
-          });
-          setAttendanceMarked(true);
-          return;
-      }
 
       const newId = `att-${Date.now()}-${user.id}`;
       const updatedRecords = [...existingRecords, { ...newRecord, id: newId }];
