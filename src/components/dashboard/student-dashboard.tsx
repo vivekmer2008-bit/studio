@@ -43,23 +43,25 @@ export function StudentDashboard({ user }: StudentDashboardProps) {
     });
   };
 
+  const findActiveSessionByCode = (sessionCode: string): Session | undefined => {
+    const allSessionsString = localStorage.getItem("active_sessions_list");
+    if (!allSessionsString) return undefined;
+    const allSessions: Session[] = JSON.parse(allSessionsString);
+    return allSessions.find(s => s.code === sessionCode);
+  }
+
   const handleMarkAttendance = async (method: "code" | "qr") => {
     let sessionCode = code;
     if (method === 'qr') {
         // In a real app, this would come from a QR scanner library.
-        // We'll simulate it by reading the code from active session.
-        const activeSessionString = localStorage.getItem("active_session");
-        if (activeSessionString) {
-            const activeSession: Session = JSON.parse(activeSessionString);
-            sessionCode = activeSession.code;
-        } else {
-             toast({
-                title: "No Active Session",
-                description: "The teacher has not started a session yet.",
-                variant: "destructive",
-            });
-            return;
-        }
+        // For this simulation, we assume scanning a QR gives us a code.
+        // We can't know which one, so we ask the user to use the code method.
+        toast({
+            title: "Simulated Scan",
+            description: "QR scanning is simulated. Please enter the 6-digit code to mark attendance.",
+            variant: "default",
+        });
+        return;
     }
 
     if (method === 'code' && sessionCode.length !== 6) {
@@ -75,17 +77,12 @@ export function StudentDashboard({ user }: StudentDashboardProps) {
     setAttendanceMarked(false);
 
     try {
-      // Check for active session
-      const activeSessionString = localStorage.getItem("active_session");
-      if (!activeSessionString) {
-        throw new Error("No active attendance session found.");
+      // Check for active session with the given code
+      const activeSession = findActiveSessionByCode(sessionCode);
+      if (!activeSession) {
+        throw new Error("No active session found for this code.");
       }
       
-      const activeSession: Session = JSON.parse(activeSessionString);
-      if (activeSession.code !== sessionCode) {
-        throw new Error("The entered code is incorrect.");
-      }
-
       // Get existing records
       const existingRecordsString = localStorage.getItem("attendance_records");
       const existingRecords: AttendanceRecord[] = existingRecordsString ? JSON.parse(existingRecordsString) : [];
@@ -102,18 +99,19 @@ export function StudentDashboard({ user }: StudentDashboardProps) {
               variant: "default",
           });
           setAttendanceMarked(true);
-          // We can find the location from the existing record to display it again.
           const existingRecord = existingRecords.find(r => r.studentName === user.name && r.sessionCode === activeSession.code);
           if (existingRecord?.location) {
             setLocation(existingRecord.location);
           }
+          setIsProcessing(false);
           return;
       }
 
       toast({ title: "Getting your location..." });
       const userLocation = await getLocation();
 
-      const newRecord: Omit<AttendanceRecord, 'id'> = {
+      const newRecord: AttendanceRecord = {
+        id: `att-${Date.now()}-${user.id}`,
         studentName: user.name,
         enrollmentNumber: user.enrollmentNumber,
         timestamp: new Date(),
@@ -121,8 +119,7 @@ export function StudentDashboard({ user }: StudentDashboardProps) {
         sessionCode: activeSession.code,
       };
 
-      const newId = `att-${Date.now()}-${user.id}`;
-      const updatedRecords = [...existingRecords, { ...newRecord, id: newId }];
+      const updatedRecords = [...existingRecords, newRecord];
       localStorage.setItem("attendance_records", JSON.stringify(updatedRecords));
 
       setAttendanceMarked(true);

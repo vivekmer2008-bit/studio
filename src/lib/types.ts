@@ -23,4 +23,5 @@ export interface Session {
   department: string;
   semester: string;
   subject: string;
+  teacherId: string;
 }
