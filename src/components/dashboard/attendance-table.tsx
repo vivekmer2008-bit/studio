@@ -52,12 +52,17 @@ export function AttendanceTable({ attendees }: AttendanceTableProps) {
                   <TableCell>{format(new Date(record.timestamp), "p")}</TableCell>
                   <TableCell className="text-xs">
                     {record.location ? (
-                      <div className="flex items-center gap-1">
-                        <MapPin className="h-3 w-3 text-muted-foreground" />
+                      <a
+                        href={`https://www.google.com/maps/search/?api=1&query=${record.location.lat},${record.location.lng}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1 text-primary hover:underline"
+                      >
+                        <MapPin className="h-3 w-3" />
                         <span>
                             {record.location.lat.toFixed(4)}, {record.location.lng.toFixed(4)}
                         </span>
-                      </div>
+                      </a>
                     ) : (
                       "Not available"
                     )}
