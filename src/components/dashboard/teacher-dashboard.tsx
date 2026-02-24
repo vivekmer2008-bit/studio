@@ -7,11 +7,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AttendanceTable } from "./attendance-table";
-import { Clapperboard, Copy, X, PlusCircle, ChevronDown, History, Activity } from "lucide-react";
+import { Clapperboard, Copy, X, PlusCircle, ChevronDown, History, Activity, Clock } from "lucide-react";
 import type { User, AttendanceRecord, Session } from "@/lib/types";
 import { useToast } from "@/hooks/use-toast";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 interface TeacherDashboardProps {
   user: User;
@@ -24,20 +25,72 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
   const [department, setDepartment] = useState("");
   const [semester, setSemester] = useState("");
   const [subject, setSubject] = useState("");
+  const [duration, setDuration] = useState("15"); // Default 15 mins
   const { toast } = useToast();
+
+  const [timeLeft, setTimeLeft] = useState<string | null>(null);
 
   useEffect(() => {
     const loadData = () => {
       const storedSessions = localStorage.getItem("app_sessions");
       const storedAttendance = localStorage.getItem("app_attendance");
-      if (storedSessions) setSessions(JSON.parse(storedSessions));
+      const parsedSessions: Session[] = storedSessions ? JSON.parse(storedSessions) : [];
+      
+      // Auto-end expired sessions
+      const now = new Date();
+      let updated = false;
+      const checkedSessions = parsedSessions.map(s => {
+        if (!s.isEnded && s.expiresAt && new Date(s.expiresAt) < now) {
+          updated = true;
+          return { ...s, isEnded: true };
+        }
+        return s;
+      });
+
+      if (updated) {
+        localStorage.setItem("app_sessions", JSON.stringify(checkedSessions));
+        setSessions(checkedSessions);
+      } else {
+        setSessions(parsedSessions);
+      }
+      
       if (storedAttendance) setAttendance(JSON.parse(storedAttendance));
     };
 
     loadData();
-    const interval = setInterval(loadData, 2000); // Polling for "live" updates on local device
+    const interval = setInterval(loadData, 5000); // Check every 5 seconds
     return () => clearInterval(interval);
   }, []);
+
+  // Update countdown for selected session
+  useEffect(() => {
+    if (!selectedSessionCode) {
+      setTimeLeft(null);
+      return;
+    }
+
+    const timer = setInterval(() => {
+      const session = sessions.find(s => s.code === selectedSessionCode);
+      if (session && !session.isEnded && session.expiresAt) {
+        const now = new Date().getTime();
+        const expiry = new Date(session.expiresAt).getTime();
+        const diff = expiry - now;
+
+        if (diff <= 0) {
+          setTimeLeft("Ended");
+          clearInterval(timer);
+        } else {
+          const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+          const secs = Math.floor((diff % (1000 * 60)) / 1000);
+          setTimeLeft(`${mins}:${secs < 10 ? '0' : ''}${secs}`);
+        }
+      } else {
+        setTimeLeft(null);
+      }
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [selectedSessionCode, sessions]);
 
   const allTeacherSessions = sessions.filter(s => s.teacherId === user.id);
   const activeSessions = allTeacherSessions.filter(s => !s.isEnded);
@@ -55,6 +108,8 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
       return;
     }
     const code = Math.floor(100000 + Math.random() * 900000).toString();
+    const durationMinutes = parseInt(duration);
+    const expiresAt = new Date(new Date().getTime() + durationMinutes * 60000).toISOString();
     
     const newSession: Session = {
       id: Math.random().toString(36).substring(2, 9),
@@ -65,6 +120,8 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
       teacherId: user.id,
       isEnded: false,
       createdAt: { toDate: () => new Date() },
+      expiresAt,
+      durationMinutes,
     };
 
     const updatedSessions = [newSession, ...sessions];
@@ -78,7 +135,7 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
 
     toast({
       title: "Session Created!",
-      description: `New session for ${subject} is live.`,
+      description: `New session for ${subject} is live for ${durationMinutes} minutes.`,
     });
   };
 
@@ -127,6 +184,21 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                         <Label htmlFor="subject">Subject</Label>
                         <Input id="subject" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Web Development" />
                     </div>
+                    <div className="grid gap-2">
+                        <Label>Duration (Minutes)</Label>
+                        <Select value={duration} onValueChange={setDuration}>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select duration" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="5">5 Minutes</SelectItem>
+                            <SelectItem value="10">10 Minutes</SelectItem>
+                            <SelectItem value="15">15 Minutes</SelectItem>
+                            <SelectItem value="30">30 Minutes</SelectItem>
+                            <SelectItem value="60">1 Hour</SelectItem>
+                          </SelectContent>
+                        </Select>
+                    </div>
                     <Button onClick={handleCreateSession} className="w-full">
                         <Clapperboard className="mr-2 h-5 w-5" />
                         Start Session
@@ -156,8 +228,17 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                                         className={`w-full text-left px-4 py-3 border-b last:border-0 hover:bg-muted/50 transition-colors ${selectedSessionCode === session.code ? "bg-muted" : ""}`}
                                         onClick={() => setSelectedSessionCode(session.code)}
                                     >
-                                        <p className="font-semibold text-sm">{session.subject}</p>
-                                        <p className="text-xs text-muted-foreground">{session.department} • Sem {session.semester}</p>
+                                        <div className="flex justify-between items-start">
+                                          <div>
+                                            <p className="font-semibold text-sm">{session.subject}</p>
+                                            <p className="text-xs text-muted-foreground">{session.department} • Sem {session.semester}</p>
+                                          </div>
+                                          {session.expiresAt && (
+                                            <div className="text-[10px] font-mono bg-primary/10 text-primary px-1.5 py-0.5 rounded">
+                                              Live
+                                            </div>
+                                          )}
+                                        </div>
                                     </button>
                                 ))
                             ) : (
@@ -215,9 +296,17 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                                         <CardDescription>{currentSession?.department} - Semester {currentSession?.semester}</CardDescription>
                                     </div>
                                     {!currentSession?.isEnded && (
-                                        <Button onClick={() => endSession(selectedSessionCode)} variant="destructive" size="sm">
-                                            <X className="mr-2 h-4 w-4" /> End Session
-                                        </Button>
+                                        <div className="flex items-center gap-2">
+                                            {timeLeft && (
+                                              <div className="flex items-center gap-1.5 px-3 py-1 bg-primary/10 text-primary rounded-full text-xs font-mono font-bold">
+                                                <Clock className="h-3 w-3" />
+                                                {timeLeft}
+                                              </div>
+                                            )}
+                                            <Button onClick={() => endSession(selectedSessionCode)} variant="destructive" size="sm">
+                                                <X className="mr-2 h-4 w-4" /> End Session
+                                            </Button>
+                                        </div>
                                     )}
                                 </CardHeader>
                                 <CardContent className="flex flex-col sm:flex-row items-center gap-6">
@@ -230,9 +319,16 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                                                 <Copy className="h-5 w-5" />
                                             </Button>
                                         </div>
-                                        {currentSession?.isEnded && (
-                                             <p className="text-xs text-muted-foreground">Created on {currentSession.createdAt?.toDate ? currentSession.createdAt.toDate().toLocaleString() : 'N/A'}</p>
-                                        )}
+                                        <div className="space-y-1">
+                                          <p className="text-xs text-muted-foreground">
+                                            Created: {currentSession?.createdAt?.toDate ? currentSession.createdAt.toDate().toLocaleString() : 'N/A'}
+                                          </p>
+                                          {currentSession?.expiresAt && (
+                                            <p className="text-xs text-muted-foreground">
+                                              Ends at: {new Date(currentSession.expiresAt).toLocaleTimeString()}
+                                            </p>
+                                          )}
+                                        </div>
                                     </div>
                                     {!currentSession?.isEnded && (
                                         <div className="flex flex-col items-center justify-center gap-2">
@@ -242,6 +338,7 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                                                 alt="Session QR Code"
                                                 width={150}
                                                 height={150}
+                                                unoptimized
                                                 />
                                             </div>
                                             <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Scan to Join</p>

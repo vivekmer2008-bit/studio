@@ -29,4 +29,6 @@ export interface Session {
   teacherId: string;
   isEnded: boolean;
   createdAt: any;
+  expiresAt?: string; // ISO string for expiration time
+  durationMinutes?: number;
 }
