@@ -7,34 +7,61 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AttendanceTable } from "./attendance-table";
-import { Clapperboard, Copy, X, PlusCircle, ChevronDown, History, Activity, Clock } from "lucide-react";
-import type { User, AttendanceRecord, Session } from "@/lib/types";
+import { 
+  Clapperboard, 
+  Copy, 
+  X, 
+  PlusCircle, 
+  ChevronDown, 
+  History, 
+  Activity, 
+  Clock, 
+  Calendar as CalendarIcon,
+  Trash2
+} from "lucide-react";
+import type { User, AttendanceRecord, Session, TimetableEntry } from "@/lib/types";
 import { useToast } from "@/hooks/use-toast";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 interface TeacherDashboardProps {
   user: User;
 }
 
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
 export function TeacherDashboard({ user }: TeacherDashboardProps) {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
+  const [timetable, setTimetable] = useState<TimetableEntry[]>([]);
   const [selectedSessionCode, setSelectedSessionCode] = useState<string | null>(null);
+  
+  // Create Session State
   const [department, setDepartment] = useState("");
   const [semester, setSemester] = useState("");
   const [subject, setSubject] = useState("");
-  const [duration, setDuration] = useState("15"); // Default 15 mins
-  const { toast } = useToast();
+  const [duration, setDuration] = useState("15");
 
+  // Timetable State
+  const [ttSubject, setTtSubject] = useState("");
+  const [ttDay, setTtDay] = useState("");
+  const [ttStart, setTtStart] = useState("");
+  const [ttEnd, setTtEnd] = useState("");
+  const [ttRoom, setTtRoom] = useState("");
+
+  const { toast } = useToast();
   const [timeLeft, setTimeLeft] = useState<string | null>(null);
 
   useEffect(() => {
     const loadData = () => {
       const storedSessions = localStorage.getItem("app_sessions");
       const storedAttendance = localStorage.getItem("app_attendance");
+      const storedTimetable = localStorage.getItem("app_timetable");
+      
       const parsedSessions: Session[] = storedSessions ? JSON.parse(storedSessions) : [];
+      const parsedTimetable: TimetableEntry[] = storedTimetable ? JSON.parse(storedTimetable) : [];
       
       // Auto-end expired sessions
       const now = new Date();
@@ -55,14 +82,14 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
       }
       
       if (storedAttendance) setAttendance(JSON.parse(storedAttendance));
+      setTimetable(parsedTimetable.filter(t => t.teacherId === user.id));
     };
 
     loadData();
-    const interval = setInterval(loadData, 5000); // Check every 5 seconds
+    const interval = setInterval(loadData, 5000);
     return () => clearInterval(interval);
-  }, []);
+  }, [user.id]);
 
-  // Update countdown for selected session
   useEffect(() => {
     if (!selectedSessionCode) {
       setTimeLeft(null);
@@ -95,7 +122,6 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
   const allTeacherSessions = sessions.filter(s => s.teacherId === user.id);
   const activeSessions = allTeacherSessions.filter(s => !s.isEnded);
   const historySessions = allTeacherSessions.filter(s => s.isEnded);
-
   const attendees = attendance.filter(a => a.sessionCode === selectedSessionCode);
 
   const handleCreateSession = () => {
@@ -151,6 +177,45 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
     });
   };
 
+  const handleAddTimetableEntry = () => {
+    if (!ttSubject || !ttDay || !ttStart || !ttEnd) {
+      toast({
+        title: "Missing Information",
+        description: "Please fill out all mandatory fields for the timetable.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const newEntry: TimetableEntry = {
+      id: Math.random().toString(36).substring(2, 9),
+      subject: ttSubject,
+      day: ttDay,
+      startTime: ttStart,
+      endTime: ttEnd,
+      room: ttRoom,
+      teacherId: user.id,
+    };
+
+    const updatedTimetable = [...timetable, newEntry];
+    localStorage.setItem("app_timetable", JSON.stringify(updatedTimetable));
+    setTimetable(updatedTimetable);
+
+    setTtSubject("");
+    setTtDay("");
+    setTtStart("");
+    setTtEnd("");
+    setTtRoom("");
+
+    toast({ title: "Timetable Updated", description: "Class added to your schedule." });
+  };
+
+  const removeTimetableEntry = (id: string) => {
+    const updated = timetable.filter(t => t.id !== id);
+    localStorage.setItem("app_timetable", JSON.stringify(updated));
+    setTimetable(updated);
+  };
+
   const copyCode = (code: string) => {
     navigator.clipboard.writeText(code);
     toast({ title: "Copied!", description: "Session code copied to clipboard." });
@@ -160,9 +225,11 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
 
   return (
     <div className="container mx-auto">
-        <div className="mb-6">
-          <h1 className="text-3xl font-bold tracking-tight">Welcome, {user.name}</h1>
-          <p className="text-muted-foreground">Manage and track attendance history for your classes.</p>
+        <div className="mb-6 flex justify-between items-end">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Welcome, {user.name}</h1>
+            <p className="text-muted-foreground">Manage your classes and track attendance history.</p>
+          </div>
         </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -207,12 +274,15 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
             </Card>
 
             <Tabs defaultValue="active" className="w-full">
-                <TabsList className="grid w-full grid-cols-2">
+                <TabsList className="grid w-full grid-cols-3">
                     <TabsTrigger value="active">
                         <Activity className="mr-2 h-4 w-4" /> Active
                     </TabsTrigger>
                     <TabsTrigger value="history">
                         <History className="mr-2 h-4 w-4" /> History
+                    </TabsTrigger>
+                    <TabsTrigger value="timetable">
+                        <CalendarIcon className="mr-2 h-4 w-4" /> Schedule
                     </TabsTrigger>
                 </TabsList>
                 <TabsContent value="active" className="mt-4">
@@ -233,11 +303,9 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                                             <p className="font-semibold text-sm">{session.subject}</p>
                                             <p className="text-xs text-muted-foreground">{session.department} • Sem {session.semester}</p>
                                           </div>
-                                          {session.expiresAt && (
-                                            <div className="text-[10px] font-mono bg-primary/10 text-primary px-1.5 py-0.5 rounded">
-                                              Live
-                                            </div>
-                                          )}
+                                          <div className="text-[10px] font-mono bg-primary/10 text-primary px-1.5 py-0.5 rounded">
+                                            Live
+                                          </div>
                                         </div>
                                     </button>
                                 ))
@@ -272,93 +340,170 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                         </CardContent>
                     </Card>
                 </TabsContent>
+                <TabsContent value="timetable" className="mt-4">
+                    <Card>
+                        <CardHeader className="pb-3">
+                            <CardTitle className="text-sm font-medium">Add to Timetable</CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-3">
+                            <Input placeholder="Subject" value={ttSubject} onChange={e => setTtSubject(e.target.value)} />
+                            <Select value={ttDay} onValueChange={setTtDay}>
+                                <SelectTrigger><SelectValue placeholder="Select Day" /></SelectTrigger>
+                                <SelectContent>
+                                    {DAYS.map(day => <SelectItem key={day} value={day}>{day}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                            <div className="grid grid-cols-2 gap-2">
+                                <Input type="time" value={ttStart} onChange={e => setTtStart(e.target.value)} />
+                                <Input type="time" value={ttEnd} onChange={e => setTtEnd(e.target.value)} />
+                            </div>
+                            <Input placeholder="Room (Optional)" value={ttRoom} onChange={e => setTtRoom(e.target.value)} />
+                            <Button size="sm" className="w-full" onClick={handleAddTimetableEntry}>Add Entry</Button>
+                        </CardContent>
+                    </Card>
+                </TabsContent>
             </Tabs>
         </div>
 
         <div className="lg:col-span-2">
-            {selectedSessionCode ? (
-                <>
-                    <Collapsible defaultOpen className="mb-6">
-                        <CollapsibleTrigger asChild>
-                             <Button variant="outline" className="w-full justify-between mb-2">
-                                <span className="flex items-center gap-2">
-                                    {currentSession?.isEnded ? <History className="h-4 w-4 text-muted-foreground"/> : <Activity className="h-4 w-4 text-green-500 animate-pulse"/>}
-                                    {currentSession?.isEnded ? "Archived Session" : "Active Session"} - {currentSession?.code}
-                                </span>
-                                <ChevronDown className="h-4 w-4" />
-                            </Button>
-                        </CollapsibleTrigger>
-                        <CollapsibleContent>
-                             <Card>
-                                <CardHeader className="flex flex-row items-center justify-between pb-2">
-                                    <div>
-                                        <CardTitle>{currentSession?.subject}</CardTitle>
-                                        <CardDescription>{currentSession?.department} - Semester {currentSession?.semester}</CardDescription>
-                                    </div>
-                                    {!currentSession?.isEnded && (
-                                        <div className="flex items-center gap-2">
-                                            {timeLeft && (
-                                              <div className="flex items-center gap-1.5 px-3 py-1 bg-primary/10 text-primary rounded-full text-xs font-mono font-bold">
-                                                <Clock className="h-3 w-3" />
-                                                {timeLeft}
-                                              </div>
-                                            )}
-                                            <Button onClick={() => endSession(selectedSessionCode)} variant="destructive" size="sm">
-                                                <X className="mr-2 h-4 w-4" /> End Session
-                                            </Button>
-                                        </div>
-                                    )}
-                                </CardHeader>
-                                <CardContent className="flex flex-col sm:flex-row items-center gap-6">
-                                    <div className="flex-1 space-y-4">
-                                        <div className="flex items-center gap-2">
-                                            <p className="text-2xl font-bold tracking-widest bg-muted px-4 py-2 rounded-lg font-mono">
-                                                {selectedSessionCode}
-                                            </p>
-                                            <Button variant="ghost" size="icon" onClick={() => copyCode(selectedSessionCode)}>
-                                                <Copy className="h-5 w-5" />
-                                            </Button>
-                                        </div>
-                                        <div className="space-y-1">
-                                          <p className="text-xs text-muted-foreground">
-                                            Created: {currentSession?.createdAt?.toDate ? currentSession.createdAt.toDate().toLocaleString() : 'N/A'}
-                                          </p>
-                                          {currentSession?.expiresAt && (
-                                            <p className="text-xs text-muted-foreground">
-                                              Ends at: {new Date(currentSession.expiresAt).toLocaleTimeString()}
-                                            </p>
-                                          )}
-                                        </div>
-                                    </div>
-                                    {!currentSession?.isEnded && (
-                                        <div className="flex flex-col items-center justify-center gap-2">
-                                            <div className="p-2 bg-white rounded-lg border">
-                                                <Image
-                                                src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${selectedSessionCode}&qzone=1`}
-                                                alt="Session QR Code"
-                                                width={150}
-                                                height={150}
-                                                unoptimized
-                                                />
+            <Tabs defaultValue="session" className="w-full">
+                <TabsList className="mb-4">
+                    <TabsTrigger value="session">Session View</TabsTrigger>
+                    <TabsTrigger value="full-timetable">Full Timetable</TabsTrigger>
+                </TabsList>
+                
+                <TabsContent value="session">
+                    {selectedSessionCode ? (
+                        <>
+                            <Collapsible defaultOpen className="mb-6">
+                                <CollapsibleTrigger asChild>
+                                     <Button variant="outline" className="w-full justify-between mb-2">
+                                        <span className="flex items-center gap-2">
+                                            {currentSession?.isEnded ? <History className="h-4 w-4 text-muted-foreground"/> : <Activity className="h-4 w-4 text-green-500 animate-pulse"/>}
+                                            {currentSession?.isEnded ? "Archived Session" : "Active Session"} - {currentSession?.code}
+                                        </span>
+                                        <ChevronDown className="h-4 w-4" />
+                                    </Button>
+                                </CollapsibleTrigger>
+                                <CollapsibleContent>
+                                     <Card>
+                                        <CardHeader className="flex flex-row items-center justify-between pb-2">
+                                            <div>
+                                                <CardTitle>{currentSession?.subject}</CardTitle>
+                                                <CardDescription>{currentSession?.department} - Semester {currentSession?.semester}</CardDescription>
                                             </div>
-                                            <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Scan to Join</p>
-                                        </div>
-                                    )}
-                                </CardContent>
-                            </Card>
-                        </CollapsibleContent>
-                    </Collapsible>
-                    <AttendanceTable attendees={attendees || []} />
-                </>
-            ) : (
-                <Card className="flex flex-col items-center justify-center h-full min-h-[400px] border-dashed">
-                    <div className="text-center p-6">
-                        <Activity className="h-12 w-12 text-muted-foreground/20 mx-auto mb-4" />
-                        <CardTitle className="text-muted-foreground">No Session Selected</CardTitle>
-                        <CardDescription>Select an active session to track live data or view history.</CardDescription>
-                    </div>
-                </Card>
-            )}
+                                            {!currentSession?.isEnded && (
+                                                <div className="flex items-center gap-2">
+                                                    {timeLeft && (
+                                                      <div className="flex items-center gap-1.5 px-3 py-1 bg-primary/10 text-primary rounded-full text-xs font-mono font-bold">
+                                                        <Clock className="h-3 w-3" />
+                                                        {timeLeft}
+                                                      </div>
+                                                    )}
+                                                    <Button onClick={() => endSession(selectedSessionCode)} variant="destructive" size="sm">
+                                                        <X className="mr-2 h-4 w-4" /> End Session
+                                                    </Button>
+                                                </div>
+                                            )}
+                                        </CardHeader>
+                                        <CardContent className="flex flex-col sm:flex-row items-center gap-6">
+                                            <div className="flex-1 space-y-4">
+                                                <div className="flex items-center gap-2">
+                                                    <p className="text-2xl font-bold tracking-widest bg-muted px-4 py-2 rounded-lg font-mono">
+                                                        {selectedSessionCode}
+                                                    </p>
+                                                    <Button variant="ghost" size="icon" onClick={() => copyCode(selectedSessionCode)}>
+                                                        <Copy className="h-5 w-5" />
+                                                    </Button>
+                                                </div>
+                                                <div className="space-y-1">
+                                                  <p className="text-xs text-muted-foreground">
+                                                    Created: {currentSession?.createdAt?.toDate ? currentSession.createdAt.toDate().toLocaleString() : 'N/A'}
+                                                  </p>
+                                                  {currentSession?.expiresAt && (
+                                                    <p className="text-xs text-muted-foreground">
+                                                      Ends at: {new Date(currentSession.expiresAt).toLocaleTimeString()}
+                                                    </p>
+                                                  )}
+                                                </div>
+                                            </div>
+                                            {!currentSession?.isEnded && (
+                                                <div className="flex flex-col items-center justify-center gap-2">
+                                                    <div className="p-2 bg-white rounded-lg border">
+                                                        <Image
+                                                        src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${selectedSessionCode}&qzone=1`}
+                                                        alt="Session QR Code"
+                                                        width={150}
+                                                        height={150}
+                                                        unoptimized
+                                                        />
+                                                    </div>
+                                                    <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Scan to Join</p>
+                                                </div>
+                                            )}
+                                        </CardContent>
+                                    </Card>
+                                </CollapsibleContent>
+                            </Collapsible>
+                            <AttendanceTable attendees={attendees || []} />
+                        </>
+                    ) : (
+                        <Card className="flex flex-col items-center justify-center h-full min-h-[400px] border-dashed">
+                            <div className="text-center p-6">
+                                <Activity className="h-12 w-12 text-muted-foreground/20 mx-auto mb-4" />
+                                <CardTitle className="text-muted-foreground">No Session Selected</CardTitle>
+                                <CardDescription>Select an active session to track live data or view history.</CardDescription>
+                            </div>
+                        </Card>
+                    )}
+                </TabsContent>
+
+                <TabsContent value="full-timetable">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Weekly Schedule</CardTitle>
+                            <CardDescription>Your planned classes for the week.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            {timetable.length > 0 ? (
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Day</TableHead>
+                                            <TableHead>Subject</TableHead>
+                                            <TableHead>Time</TableHead>
+                                            <TableHead>Room</TableHead>
+                                            <TableHead className="text-right">Action</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {timetable
+                                            .sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day))
+                                            .map((entry) => (
+                                            <TableRow key={entry.id}>
+                                                <TableCell className="font-medium">{entry.day}</TableCell>
+                                                <TableCell>{entry.subject}</TableCell>
+                                                <TableCell>{entry.startTime} - {entry.endTime}</TableCell>
+                                                <TableCell>{entry.room || "N/A"}</TableCell>
+                                                <TableCell className="text-right">
+                                                    <Button variant="ghost" size="icon" onClick={() => removeTimetableEntry(entry.id)}>
+                                                        <Trash2 className="h-4 w-4 text-destructive" />
+                                                    </Button>
+                                                </TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            ) : (
+                                <div className="text-center py-12">
+                                    <CalendarIcon className="h-12 w-12 text-muted-foreground/20 mx-auto mb-4" />
+                                    <p className="text-muted-foreground">Your timetable is empty.</p>
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+            </Tabs>
         </div>
       </div>
     </div>

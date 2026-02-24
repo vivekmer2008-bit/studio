@@ -32,3 +32,13 @@ export interface Session {
   expiresAt?: string; // ISO string for expiration time
   durationMinutes?: number;
 }
+
+export interface TimetableEntry {
+  id: string;
+  subject: string;
+  day: string;
+  startTime: string;
+  endTime: string;
+  room?: string;
+  teacherId: string;
+}
