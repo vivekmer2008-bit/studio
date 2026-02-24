@@ -33,7 +33,6 @@ import { LogIn, UserPlus, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { 
-  getFirestore, 
   collection, 
   query, 
   where, 
@@ -41,7 +40,7 @@ import {
   addDoc, 
   serverTimestamp 
 } from "firebase/firestore";
-import { initializeFirebase } from "@/firebase";
+import { useFirestore } from "@/firebase";
 
 const loginSchema = z.object({
   email: z.string().email({ message: "Invalid email address." }),
@@ -68,7 +67,7 @@ export function AuthCard() {
   const router = useRouter();
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
-  const { firestore: db } = initializeFirebase();
+  const db = useFirestore();
 
   const handleAuthSuccess = (user: any) => {
     localStorage.setItem("user", JSON.stringify(user));
