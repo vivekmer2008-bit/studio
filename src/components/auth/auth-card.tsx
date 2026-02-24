@@ -32,15 +32,7 @@ import {
 import { LogIn, UserPlus, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
-import { 
-  collection, 
-  query, 
-  where, 
-  getDocs, 
-  addDoc, 
-  serverTimestamp 
-} from "firebase/firestore";
-import { useFirestore } from "@/firebase";
+import type { User } from "@/lib/types";
 
 const loginSchema = z.object({
   email: z.string().email({ message: "Invalid email address." }),
@@ -67,9 +59,13 @@ export function AuthCard() {
   const router = useRouter();
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
-  const db = useFirestore();
 
-  const handleAuthSuccess = (user: any) => {
+  const getUsers = (): User[] => {
+    const users = localStorage.getItem("app_users");
+    return users ? JSON.parse(users) : [];
+  };
+
+  const handleAuthSuccess = (user: User) => {
     localStorage.setItem("user", JSON.stringify(user));
     router.push("/dashboard");
   };
@@ -88,15 +84,12 @@ export function AuthCard() {
 
   async function onLoginSubmit(values: z.infer<typeof loginSchema>) {
     setLoading(true);
-    try {
-      const usersRef = collection(db, "users");
-      const q = query(usersRef, where("email", "==", values.email), where("password", "==", values.password));
-      const querySnapshot = await getDocs(q);
+    setTimeout(() => {
+      const users = getUsers();
+      const user = users.find(u => u.email === values.email && (u as any).password === values.password);
 
-      if (!querySnapshot.empty) {
-        const userDoc = querySnapshot.docs[0];
-        const userData = userDoc.data();
-        handleAuthSuccess({ id: userDoc.id, ...userData });
+      if (user) {
+        handleAuthSuccess(user);
       } else {
         toast({
           title: "Login Failed",
@@ -104,25 +97,15 @@ export function AuthCard() {
           variant: "destructive",
         });
       }
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
-    } finally {
       setLoading(false);
-    }
+    }, 800);
   }
 
   async function onSignupSubmit(values: z.infer<typeof signupSchema>) {
     setLoading(true);
-    try {
-      const usersRef = collection(db, "users");
-      const q = query(usersRef, where("email", "==", values.email));
-      const querySnapshot = await getDocs(q);
-
-      if (!querySnapshot.empty) {
+    setTimeout(() => {
+      const users = getUsers();
+      if (users.some(u => u.email === values.email)) {
         toast({
           title: "Signup Failed",
           description: "An account with this email already exists.",
@@ -132,21 +115,16 @@ export function AuthCard() {
         return;
       }
 
-      const userDoc = await addDoc(usersRef, {
+      const newUser: User = {
+        id: Math.random().toString(36).substring(2, 9),
         ...values,
-        createdAt: serverTimestamp(),
-      });
+        createdAt: new Date().toISOString(),
+      };
 
-      handleAuthSuccess({ id: userDoc.id, ...values });
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
-    } finally {
+      localStorage.setItem("app_users", JSON.stringify([...users, newUser]));
+      handleAuthSuccess(newUser);
       setLoading(false);
-    }
+    }, 800);
   }
 
   return (

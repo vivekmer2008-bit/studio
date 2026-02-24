@@ -8,15 +8,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { KeyRound, QrCode, MapPin, CheckCircle, Loader2 } from "lucide-react";
 import type { User, AttendanceRecord, Session } from "@/lib/types";
 import { useToast } from "@/hooks/use-toast";
-import { initializeFirebase } from "@/firebase";
-import { collection, query, where, getDocs, addDoc, serverTimestamp } from "firebase/firestore";
 
 interface StudentDashboardProps {
   user: User;
 }
 
 export function StudentDashboard({ user }: StudentDashboardProps) {
-  const { firestore: db } = initializeFirebase();
   const [code, setCode] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [attendanceMarked, setAttendanceMarked] = useState(false);
@@ -68,19 +65,19 @@ export function StudentDashboard({ user }: StudentDashboardProps) {
     setIsProcessing(true);
 
     try {
-      const sessionsRef = collection(db, "sessions");
-      const q = query(sessionsRef, where("code", "==", sessionCode), where("isEnded", "==", false));
-      const querySnapshot = await getDocs(q);
+      const sessionsRaw = localStorage.getItem("app_sessions");
+      const sessions: Session[] = sessionsRaw ? JSON.parse(sessionsRaw) : [];
+      const session = sessions.find(s => s.code === sessionCode && !s.isEnded);
 
-      if (querySnapshot.empty) {
+      if (!session) {
         throw new Error("No active session found for this code.");
       }
       
-      const attendanceRef = collection(db, "attendance");
-      const aq = query(attendanceRef, where("studentId", "==", user.id), where("sessionCode", "==", sessionCode));
-      const aqSnapshot = await getDocs(aq);
+      const attendanceRaw = localStorage.getItem("app_attendance");
+      const attendance: AttendanceRecord[] = attendanceRaw ? JSON.parse(attendanceRaw) : [];
+      const alreadyMarked = attendance.some(a => a.studentId === user.id && a.sessionCode === sessionCode);
 
-      if(!aqSnapshot.empty) {
+      if(alreadyMarked) {
           toast({
               title: "Already Marked",
               description: "You have already marked your attendance for this session.",
@@ -93,14 +90,17 @@ export function StudentDashboard({ user }: StudentDashboardProps) {
       toast({ title: "Getting your location..." });
       const userLocation = await getLocation();
 
-      await addDoc(attendanceRef, {
+      const newRecord: AttendanceRecord = {
+        id: Math.random().toString(36).substring(2, 9),
         studentId: user.id,
         studentName: user.name,
         enrollmentNumber: user.enrollmentNumber || "",
-        timestamp: serverTimestamp(),
+        timestamp: { toDate: () => new Date() },
         location: userLocation,
         sessionCode: sessionCode,
-      });
+      };
+
+      localStorage.setItem("app_attendance", JSON.stringify([...attendance, newRecord]));
 
       setAttendanceMarked(true);
       toast({
