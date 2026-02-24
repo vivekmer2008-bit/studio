@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState } from "react";
@@ -47,15 +46,13 @@ export function StudentDashboard({ user }: StudentDashboardProps) {
     const allSessionsString = localStorage.getItem("active_sessions_list");
     if (!allSessionsString) return undefined;
     const allSessions: Session[] = JSON.parse(allSessionsString);
-    return allSessions.find(s => s.code === sessionCode);
+    // Only allow joining sessions that are NOT ended
+    return allSessions.find(s => s.code === sessionCode && !s.isEnded);
   }
 
   const handleMarkAttendance = async (method: "code" | "qr") => {
     let sessionCode = code;
     if (method === 'qr') {
-        // In a real app, this would come from a QR scanner library.
-        // For this simulation, we assume scanning a QR gives us a code.
-        // We can't know which one, so we ask the user to use the code method.
         toast({
             title: "Simulated Scan",
             description: "QR scanning is simulated. Please enter the 6-digit code to mark attendance.",
@@ -77,17 +74,14 @@ export function StudentDashboard({ user }: StudentDashboardProps) {
     setAttendanceMarked(false);
 
     try {
-      // Check for active session with the given code
       const activeSession = findActiveSessionByCode(sessionCode);
       if (!activeSession) {
-        throw new Error("No active session found for this code.");
+        throw new Error("No active session found for this code. It may have ended or is incorrect.");
       }
       
-      // Get existing records
       const existingRecordsString = localStorage.getItem("attendance_records");
       const existingRecords: AttendanceRecord[] = existingRecordsString ? JSON.parse(existingRecordsString) : [];
       
-      // Check if this student has already marked attendance for this session
       const alreadyMarked = existingRecords.some(
         (record) => record.studentName === user.name && record.sessionCode === activeSession.code
       );
@@ -127,7 +121,6 @@ export function StudentDashboard({ user }: StudentDashboardProps) {
         title: "Success!",
         description: "Your attendance has been marked.",
         variant: "default",
-        className: "bg-green-500 text-white"
       });
     } catch (error) {
       toast({
@@ -155,13 +148,12 @@ export function StudentDashboard({ user }: StudentDashboardProps) {
             </CardHeader>
             <CardContent>
                 {location && (
-                    <div className="text-sm text-muted-foreground">
-                        <p>Latitude: {location.lat.toFixed(4)}</p>
-                        <p>Longitude: {location.lng.toFixed(4)}</p>
+                    <div className="text-sm text-muted-foreground p-3 bg-muted rounded-md mb-4">
+                        <p>📍 {location.lat.toFixed(4)}, {location.lng.toFixed(4)}</p>
                     </div>
                 )}
-                <Button onClick={resetState} className="mt-6">
-                    Mark Again
+                <Button onClick={resetState} variant="outline" className="w-full">
+                    Mark for Another Class
                 </Button>
             </CardContent>
         </Card>
@@ -172,7 +164,7 @@ export function StudentDashboard({ user }: StudentDashboardProps) {
     <div className="container mx-auto max-w-lg">
       <div className="mb-6">
         <h1 className="text-3xl font-bold tracking-tight">Hi, {user.name}</h1>
-        <p className="text-muted-foreground">Ready to mark your attendance?</p>
+        <p className="text-muted-foreground">Enter the session code to mark your presence.</p>
       </div>
 
       <Card>
@@ -180,49 +172,51 @@ export function StudentDashboard({ user }: StudentDashboardProps) {
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="code">
               <KeyRound className="mr-2 h-4 w-4" />
-              Enter Code
+              Code
             </TabsTrigger>
             <TabsTrigger value="qr">
               <QrCode className="mr-2 h-4 w-4" />
-              Scan QR
+              QR Scan
             </TabsTrigger>
           </TabsList>
           <TabsContent value="code">
             <CardHeader>
-              <CardTitle>Join with Code</CardTitle>
-              <CardDescription>Enter the 6-digit code provided by your teacher.</CardDescription>
+              <CardTitle>Enter 6-Digit Code</CardTitle>
+              <CardDescription>Get the code from your teacher's screen.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <Input
                 type="text"
-                placeholder="123456"
+                placeholder="000000"
                 maxLength={6}
                 value={code}
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-                className="text-center text-2xl h-14 font-mono tracking-[0.5em]"
+                className="text-center text-3xl h-16 font-mono tracking-widest"
                 disabled={isProcessing}
               />
-              <Button onClick={() => handleMarkAttendance('code')} className="w-full" disabled={isProcessing || code.length !== 6}>
-                {isProcessing ? <Loader2 className="animate-spin" /> : <MapPin className="mr-2 h-4 w-4" />}
-                Mark Attendance
+              <Button onClick={() => handleMarkAttendance('code')} className="w-full h-12" disabled={isProcessing || code.length !== 6}>
+                {isProcessing ? <Loader2 className="animate-spin mr-2 h-4 w-4" /> : <MapPin className="mr-2 h-4 w-4" />}
+                Confirm Presence
               </Button>
             </CardContent>
           </TabsContent>
           <TabsContent value="qr">
              <CardHeader>
-                <CardTitle>Join with QR Code</CardTitle>
-                <CardDescription>Scan the QR code displayed by your teacher.</CardDescription>
+                <CardTitle>Scan QR Code</CardTitle>
+                <CardDescription>Point your camera at the teacher's screen.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col items-center gap-4">
-                 <div className="w-full h-48 bg-muted rounded-lg flex items-center justify-center">
+                 <div className="w-full aspect-square max-w-[240px] bg-muted rounded-xl border-2 border-dashed flex flex-col items-center justify-center text-muted-foreground">
                     {isProcessing ? 
-                        <Loader2 className="h-12 w-12 text-primary animate-spin" /> : 
-                        <QrCode className="h-16 w-16 text-muted-foreground" />
+                        <Loader2 className="h-10 w-10 animate-spin" /> : 
+                        <>
+                            <QrCode className="h-16 w-16 mb-2 opacity-20" />
+                            <p className="text-xs">Camera interface simulated</p>
+                        </>
                     }
                 </div>
-              <Button onClick={() => handleMarkAttendance('qr')} className="w-full" disabled={isProcessing}>
-                {isProcessing ? <Loader2 className="animate-spin" /> : <QrCode className="mr-2 h-4 w-4" />}
-                {isProcessing ? 'Processing...' : 'Simulate Scan & Mark Attendance'}
+              <Button onClick={() => handleMarkAttendance('qr')} className="w-full" disabled={isProcessing} variant="secondary">
+                Simulate QR Scan
               </Button>
             </CardContent>
           </TabsContent>

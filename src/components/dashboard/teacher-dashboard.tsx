@@ -7,11 +7,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AttendanceTable } from "./attendance-table";
-import { Clapperboard, Copy, X, PlusCircle, ChevronDown } from "lucide-react";
+import { Clapperboard, Copy, X, PlusCircle, ChevronDown, History, Activity } from "lucide-react";
 import type { User, AttendanceRecord, Session } from "@/lib/types";
 import { useToast } from "@/hooks/use-toast";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface TeacherDashboardProps {
   user: User;
@@ -19,6 +19,7 @@ interface TeacherDashboardProps {
 
 export function TeacherDashboard({ user }: TeacherDashboardProps) {
   const [activeSessions, setActiveSessions] = useState<Session[]>([]);
+  const [historySessions, setHistorySessions] = useState<Session[]>([]);
   const [attendees, setAttendees] = useState<AttendanceRecord[]>([]);
   const [selectedSessionCode, setSelectedSessionCode] = useState<string | null>(null);
   
@@ -28,31 +29,39 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
   
   const { toast } = useToast();
   
-  // Load sessions for the current teacher on mount
-  useEffect(() => {
+  const loadSessions = () => {
     const allSessionsString = localStorage.getItem("active_sessions_list");
     if (allSessionsString) {
       const allSessions: Session[] = JSON.parse(allSessionsString);
       const teacherSessions = allSessions.filter(s => s.teacherId === user.id);
-      setActiveSessions(teacherSessions);
+      setActiveSessions(teacherSessions.filter(s => !s.isEnded));
+      setHistorySessions(teacherSessions.filter(s => s.isEnded).sort((a, b) => 
+        new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+      ));
     }
+  };
+
+  useEffect(() => {
+    loadSessions();
   }, [user.id]);
 
-  // Fetch attendees for the selected session
   useEffect(() => {
     if (!selectedSessionCode) {
         setAttendees([]);
         return;
     };
 
-    const interval = setInterval(() => {
+    const fetchRecords = () => {
       const recordsString = localStorage.getItem("attendance_records");
       if (recordsString) {
         const allRecords: AttendanceRecord[] = JSON.parse(recordsString);
         const sessionRecords = allRecords.filter(r => r.sessionCode === selectedSessionCode);
         setAttendees(sessionRecords.sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()));
       }
-    }, 2000); // Poll every 2 seconds
+    };
+
+    fetchRecords();
+    const interval = setInterval(fetchRecords, 3000); 
 
     return () => clearInterval(interval);
   }, [selectedSessionCode]);
@@ -67,21 +76,26 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
       return;
     }
     const code = Math.floor(100000 + Math.random() * 900000).toString();
-    const newSession: Session = { code, department, semester, subject, teacherId: user.id };
+    const newSession: Session = { 
+      code, 
+      department, 
+      semester, 
+      subject, 
+      teacherId: user.id,
+      isEnded: false,
+      createdAt: new Date().toISOString()
+    };
     
-    const updatedSessions = [...activeSessions, newSession];
-    setActiveSessions(updatedSessions);
-
-    // Save all sessions to localStorage
     const allSessionsString = localStorage.getItem("active_sessions_list");
     const allSessions: Session[] = allSessionsString ? JSON.parse(allSessionsString) : [];
-    const otherTeacherSessions = allSessions.filter(s => s.teacherId !== user.id);
-    localStorage.setItem("active_sessions_list", JSON.stringify([...otherTeacherSessions, ...updatedSessions]));
+    const updatedAllSessions = [...allSessions, newSession];
+    localStorage.setItem("active_sessions_list", JSON.stringify(updatedAllSessions));
 
-    // Reset form
     setDepartment("");
     setSemester("");
     setSubject("");
+    loadSessions();
+    setSelectedSessionCode(code);
 
     toast({
       title: "Session Created!",
@@ -90,24 +104,19 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
   };
 
   const endSession = (codeToEnd: string) => {
-    const updatedSessions = activeSessions.filter(s => s.code !== codeToEnd);
-    setActiveSessions(updatedSessions);
-
-    if (selectedSessionCode === codeToEnd) {
-        setSelectedSessionCode(null);
-    }
-
-    // Update localStorage for all sessions
     const allSessionsString = localStorage.getItem("active_sessions_list");
     if (allSessionsString) {
       const allSessions: Session[] = JSON.parse(allSessionsString);
-      const remainingSessions = allSessions.filter(s => s.code !== codeToEnd);
-      localStorage.setItem("active_sessions_list", JSON.stringify(remainingSessions));
+      const updatedSessions = allSessions.map(s => 
+        s.code === codeToEnd ? { ...s, isEnded: true } : s
+      );
+      localStorage.setItem("active_sessions_list", JSON.stringify(updatedSessions));
     }
     
+    loadSessions();
     toast({
       title: "Session Ended",
-      description: "The attendance session has been closed.",
+      description: "The attendance session has been moved to history.",
     });
   };
 
@@ -116,20 +125,20 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
     toast({ title: "Copied!", description: "Session code copied to clipboard." });
   };
 
+  const currentSession = [...activeSessions, ...historySessions].find(s => s.code === selectedSessionCode);
+
   return (
     <div className="container mx-auto">
         <div className="mb-6">
           <h1 className="text-3xl font-bold tracking-tight">Welcome, {user.name}</h1>
-          <p className="text-muted-foreground">Manage your attendance sessions below.</p>
+          <p className="text-muted-foreground">Manage and track attendance history for your classes.</p>
         </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left column for creating and listing sessions */}
         <div className="lg:col-span-1 space-y-6">
             <Card>
                 <CardHeader>
-                    <CardTitle className="flex items-center gap-2"><PlusCircle/> Create New Session</CardTitle>
-                    <CardDescription>Fill out the details to start a new session.</CardDescription>
+                    <CardTitle className="flex items-center gap-2"><PlusCircle className="h-5 w-5"/> Create Session</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                      <div className="grid gap-2">
@@ -146,64 +155,97 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                     </div>
                     <Button onClick={handleCreateSession} className="w-full">
                         <Clapperboard className="mr-2 h-5 w-5" />
-                        Start New Session
+                        Start Session
                     </Button>
                 </CardContent>
             </Card>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>Active Sessions ({activeSessions.length})</CardTitle>
-                    <CardDescription>Click a session to view details and attendees.</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                    {activeSessions.length > 0 ? (
-                        activeSessions.map(session => (
-                            <Button
-                                key={session.code}
-                                variant={selectedSessionCode === session.code ? "secondary" : "ghost"}
-                                className="w-full justify-start h-auto py-2 text-left"
-                                onClick={() => setSelectedSessionCode(session.code)}
-                            >
-                                <div>
-                                    <p className="font-bold">{session.subject}</p>
-                                    <p className="text-sm text-muted-foreground">{session.department} - Sem {session.semester}</p>
-                                </div>
-                            </Button>
-                        ))
-                    ) : (
-                        <p className="text-sm text-muted-foreground text-center py-4">No active sessions.</p>
-                    )}
-                </CardContent>
-            </Card>
+            <Tabs defaultValue="active" className="w-full">
+                <TabsList className="grid w-full grid-cols-2">
+                    <TabsTrigger value="active">
+                        <Activity className="mr-2 h-4 w-4" /> Active
+                    </TabsTrigger>
+                    <TabsTrigger value="history">
+                        <History className="mr-2 h-4 w-4" /> History
+                    </TabsTrigger>
+                </TabsList>
+                <TabsContent value="active" className="mt-4">
+                    <Card>
+                        <CardHeader className="pb-3">
+                            <CardTitle className="text-sm font-medium">Ongoing Classes</CardTitle>
+                        </CardHeader>
+                        <CardContent className="p-0">
+                            {activeSessions.length > 0 ? (
+                                activeSessions.map(session => (
+                                    <button
+                                        key={session.code}
+                                        className={`w-full text-left px-4 py-3 border-b last:border-0 hover:bg-muted/50 transition-colors ${selectedSessionCode === session.code ? "bg-muted" : ""}`}
+                                        onClick={() => setSelectedSessionCode(session.code)}
+                                    >
+                                        <p className="font-semibold text-sm">{session.subject}</p>
+                                        <p className="text-xs text-muted-foreground">{session.department} • Sem {session.semester}</p>
+                                    </button>
+                                ))
+                            ) : (
+                                <p className="text-xs text-muted-foreground text-center py-6">No active sessions.</p>
+                            )}
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+                <TabsContent value="history" className="mt-4">
+                    <Card>
+                        <CardHeader className="pb-3">
+                            <CardTitle className="text-sm font-medium">Past Classes</CardTitle>
+                        </CardHeader>
+                        <CardContent className="p-0 max-h-[400px] overflow-y-auto">
+                            {historySessions.length > 0 ? (
+                                historySessions.map(session => (
+                                    <button
+                                        key={session.code}
+                                        className={`w-full text-left px-4 py-3 border-b last:border-0 hover:bg-muted/50 transition-colors ${selectedSessionCode === session.code ? "bg-muted" : ""}`}
+                                        onClick={() => setSelectedSessionCode(session.code)}
+                                    >
+                                        <p className="font-semibold text-sm">{session.subject}</p>
+                                        <p className="text-xs text-muted-foreground">{new Date(session.createdAt || '').toLocaleDateString()} • {session.department}</p>
+                                    </button>
+                                ))
+                            ) : (
+                                <p className="text-xs text-muted-foreground text-center py-6">No history found.</p>
+                            )}
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+            </Tabs>
         </div>
 
-        {/* Right column for attendance table and details */}
         <div className="lg:col-span-2">
             {selectedSessionCode ? (
                 <>
                     <Collapsible defaultOpen className="mb-6">
                         <CollapsibleTrigger asChild>
                              <Button variant="outline" className="w-full justify-between mb-2">
-                                <span>Session Details &amp; QR Code</span>
+                                <span className="flex items-center gap-2">
+                                    {currentSession?.isEnded ? <History className="h-4 w-4 text-muted-foreground"/> : <Activity className="h-4 w-4 text-green-500 animate-pulse"/>}
+                                    {currentSession?.isEnded ? "Archived Session" : "Active Session"} - {currentSession?.code}
+                                </span>
                                 <ChevronDown className="h-4 w-4" />
                             </Button>
                         </CollapsibleTrigger>
                         <CollapsibleContent>
                              <Card>
-                                <CardHeader className="flex flex-row items-center justify-between">
-                                    <CardTitle>Session Details</CardTitle>
-                                     <Button onClick={() => endSession(selectedSessionCode)} variant="destructive">
-                                        <X className="mr-2 h-4 w-4" /> End Session
-                                    </Button>
+                                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                                    <div>
+                                        <CardTitle>{currentSession?.subject}</CardTitle>
+                                        <CardDescription>{currentSession?.department} - Semester {currentSession?.semester}</CardDescription>
+                                    </div>
+                                    {!currentSession?.isEnded && (
+                                        <Button onClick={() => endSession(selectedSessionCode)} variant="destructive" size="sm">
+                                            <X className="mr-2 h-4 w-4" /> End Session
+                                        </Button>
+                                    )}
                                 </CardHeader>
                                 <CardContent className="flex flex-col sm:flex-row items-center gap-6">
                                     <div className="flex-1 space-y-4">
-                                        <div className="text-sm w-full space-y-2 rounded-lg bg-muted p-4">
-                                            <p><strong>Department:</strong> {activeSessions.find(s => s.code === selectedSessionCode)?.department}</p>
-                                            <p><strong>Semester:</strong> {activeSessions.find(s => s.code === selectedSessionCode)?.semester}</p>
-                                            <p><strong>Subject:</strong> {activeSessions.find(s => s.code === selectedSessionCode)?.subject}</p>
-                                        </div>
                                         <div className="flex items-center gap-2">
                                             <p className="text-2xl font-bold tracking-widest bg-muted px-4 py-2 rounded-lg font-mono">
                                                 {selectedSessionCode}
@@ -212,18 +254,23 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                                                 <Copy className="h-5 w-5" />
                                             </Button>
                                         </div>
+                                        {currentSession?.isEnded && (
+                                             <p className="text-xs text-muted-foreground">This session ended on {new Date(currentSession.createdAt || '').toLocaleString()}</p>
+                                        )}
                                     </div>
-                                    <div className="flex flex-col items-center justify-center gap-2">
-                                        <p className="text-muted-foreground">QR Code</p>
-                                        <div className="p-2 bg-white rounded-lg border">
-                                            <Image
-                                            src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${selectedSessionCode}&qzone=1`}
-                                            alt="Session QR Code"
-                                            width={200}
-                                            height={200}
-                                            />
+                                    {!currentSession?.isEnded && (
+                                        <div className="flex flex-col items-center justify-center gap-2">
+                                            <div className="p-2 bg-white rounded-lg border">
+                                                <Image
+                                                src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${selectedSessionCode}&qzone=1`}
+                                                alt="Session QR Code"
+                                                width={150}
+                                                height={150}
+                                                />
+                                            </div>
+                                            <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Scan to Join</p>
                                         </div>
-                                    </div>
+                                    )}
                                 </CardContent>
                             </Card>
                         </CollapsibleContent>
@@ -231,11 +278,12 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                     <AttendanceTable attendees={attendees} />
                 </>
             ) : (
-                <Card className="flex flex-col items-center justify-center h-full min-h-[400px]">
-                    <CardHeader>
-                        <CardTitle>No Session Selected</CardTitle>
-                        <CardDescription>Create or select a session to view live attendance.</CardDescription>
-                    </CardHeader>
+                <Card className="flex flex-col items-center justify-center h-full min-h-[400px] border-dashed">
+                    <div className="text-center p-6">
+                        <Activity className="h-12 w-12 text-muted-foreground/20 mx-auto mb-4" />
+                        <CardTitle className="text-muted-foreground">No Session Selected</CardTitle>
+                        <CardDescription>Select an active session to track live data or view history.</CardDescription>
+                    </div>
                 </Card>
             )}
         </div>

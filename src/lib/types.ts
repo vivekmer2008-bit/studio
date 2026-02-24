@@ -24,4 +24,6 @@ export interface Session {
   semester: string;
   subject: string;
   teacherId: string;
+  isEnded?: boolean;
+  createdAt?: string;
 }
