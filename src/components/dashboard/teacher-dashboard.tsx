@@ -31,6 +31,9 @@ interface TeacherDashboardProps {
 }
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const HOURS = Array.from({ length: 12 }, (_, i) => (i + 1).toString());
+const MINUTES = ["00", "05", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55"];
+const PERIODS = ["AM", "PM"];
 
 export function TeacherDashboard({ user }: TeacherDashboardProps) {
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -44,12 +47,18 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
   const [subject, setSubject] = useState("");
   const [duration, setDuration] = useState("15");
 
-  // Timetable State
+  // Timetable Form State
   const [ttSubject, setTtSubject] = useState("");
   const [ttDay, setTtDay] = useState("");
-  const [ttStart, setTtStart] = useState("");
-  const [ttEnd, setTtEnd] = useState("");
   const [ttRoom, setTtRoom] = useState("");
+  
+  const [ttStartH, setTtStartH] = useState("09");
+  const [ttStartM, setTtStartM] = useState("00");
+  const [ttStartP, setTtStartP] = useState("AM");
+  
+  const [ttEndH, setTtEndH] = useState("10");
+  const [ttEndM, setTtEndM] = useState("00");
+  const [ttEndP, setTtEndP] = useState("AM");
 
   const { toast } = useToast();
   const [timeLeft, setTimeLeft] = useState<string | null>(null);
@@ -63,7 +72,6 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
       const parsedSessions: Session[] = storedSessions ? JSON.parse(storedSessions) : [];
       const parsedTimetable: TimetableEntry[] = storedTimetable ? JSON.parse(storedTimetable) : [];
       
-      // Auto-end expired sessions
       const now = new Date();
       let updated = false;
       const checkedSessions = parsedSessions.map(s => {
@@ -178,21 +186,24 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
   };
 
   const handleAddTimetableEntry = () => {
-    if (!ttSubject || !ttDay || !ttStart || !ttEnd) {
+    if (!ttSubject || !ttDay) {
       toast({
         title: "Missing Information",
-        description: "Please fill out all mandatory fields for the timetable.",
+        description: "Please fill out subject and day for the timetable.",
         variant: "destructive",
       });
       return;
     }
 
+    const startTime = `${ttStartH}:${ttStartM} ${ttStartP}`;
+    const endTime = `${ttEndH}:${ttEndM} ${ttEndP}`;
+
     const newEntry: TimetableEntry = {
       id: Math.random().toString(36).substring(2, 9),
       subject: ttSubject,
       day: ttDay,
-      startTime: ttStart,
-      endTime: ttEnd,
+      startTime,
+      endTime,
       room: ttRoom,
       teacherId: user.id,
     };
@@ -203,8 +214,6 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
 
     setTtSubject("");
     setTtDay("");
-    setTtStart("");
-    setTtEnd("");
     setTtRoom("");
 
     toast({ title: "Timetable Updated", description: "Class added to your schedule." });
@@ -227,16 +236,16 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
     <div className="container mx-auto">
         <div className="mb-6 flex justify-between items-end">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">Welcome, {user.name}</h1>
-            <p className="text-muted-foreground">Manage your classes and track attendance history.</p>
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900">Welcome, {user.name}</h1>
+            <p className="text-slate-500">Manage your classes and track attendance history.</p>
           </div>
         </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-1 space-y-6">
-            <Card>
+            <Card className="border-slate-200">
                 <CardHeader>
-                    <CardTitle className="flex items-center gap-2"><PlusCircle className="h-5 w-5"/> Create Session</CardTitle>
+                    <CardTitle className="flex items-center gap-2 text-slate-800"><PlusCircle className="h-5 w-5 text-indigo-500"/> Create Session</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                      <div className="grid gap-2">
@@ -266,7 +275,7 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                           </SelectContent>
                         </Select>
                     </div>
-                    <Button onClick={handleCreateSession} className="w-full">
+                    <Button onClick={handleCreateSession} className="w-full bg-indigo-600 hover:bg-indigo-700">
                         <Clapperboard className="mr-2 h-5 w-5" />
                         Start Session
                     </Button>
@@ -274,19 +283,19 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
             </Card>
 
             <Tabs defaultValue="active" className="w-full">
-                <TabsList className="grid w-full grid-cols-3">
-                    <TabsTrigger value="active">
+                <TabsList className="grid w-full grid-cols-3 bg-slate-100 p-1">
+                    <TabsTrigger value="active" className="data-[state=active]:bg-white">
                         <Activity className="mr-2 h-4 w-4" /> Active
                     </TabsTrigger>
-                    <TabsTrigger value="history">
+                    <TabsTrigger value="history" className="data-[state=active]:bg-white">
                         <History className="mr-2 h-4 w-4" /> History
                     </TabsTrigger>
-                    <TabsTrigger value="timetable">
+                    <TabsTrigger value="timetable" className="data-[state=active]:bg-white">
                         <CalendarIcon className="mr-2 h-4 w-4" /> Schedule
                     </TabsTrigger>
                 </TabsList>
                 <TabsContent value="active" className="mt-4">
-                    <Card>
+                    <Card className="border-slate-200">
                         <CardHeader className="pb-3">
                             <CardTitle className="text-sm font-medium">Ongoing Classes</CardTitle>
                         </CardHeader>
@@ -295,28 +304,28 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                                 activeSessions.map(session => (
                                     <button
                                         key={session.id}
-                                        className={`w-full text-left px-4 py-3 border-b last:border-0 hover:bg-muted/50 transition-colors ${selectedSessionCode === session.code ? "bg-muted" : ""}`}
+                                        className={`w-full text-left px-4 py-3 border-b border-slate-100 last:border-0 hover:bg-slate-50 transition-colors ${selectedSessionCode === session.code ? "bg-indigo-50" : ""}`}
                                         onClick={() => setSelectedSessionCode(session.code)}
                                     >
                                         <div className="flex justify-between items-start">
                                           <div>
-                                            <p className="font-semibold text-sm">{session.subject}</p>
-                                            <p className="text-xs text-muted-foreground">{session.department} • Sem {session.semester}</p>
+                                            <p className="font-semibold text-sm text-slate-900">{session.subject}</p>
+                                            <p className="text-xs text-slate-500">{session.department} • Sem {session.semester}</p>
                                           </div>
-                                          <div className="text-[10px] font-mono bg-primary/10 text-primary px-1.5 py-0.5 rounded">
+                                          <div className="text-[10px] font-mono bg-green-100 text-green-700 px-1.5 py-0.5 rounded">
                                             Live
                                           </div>
                                         </div>
                                     </button>
                                 ))
                             ) : (
-                                <p className="text-xs text-muted-foreground text-center py-6">No active sessions.</p>
+                                <p className="text-xs text-slate-400 text-center py-6 italic">No active sessions.</p>
                             )}
                         </CardContent>
                     </Card>
                 </TabsContent>
                 <TabsContent value="history" className="mt-4">
-                    <Card>
+                    <Card className="border-slate-200">
                         <CardHeader className="pb-3">
                             <CardTitle className="text-sm font-medium">Past Classes</CardTitle>
                         </CardHeader>
@@ -325,40 +334,82 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                                 historySessions.map(session => (
                                     <button
                                         key={session.id}
-                                        className={`w-full text-left px-4 py-3 border-b last:border-0 hover:bg-muted/50 transition-colors ${selectedSessionCode === session.code ? "bg-muted" : ""}`}
+                                        className={`w-full text-left px-4 py-3 border-b border-slate-100 last:border-0 hover:bg-slate-50 transition-colors ${selectedSessionCode === session.code ? "bg-slate-100" : ""}`}
                                         onClick={() => setSelectedSessionCode(session.code)}
                                     >
-                                        <p className="font-semibold text-sm">{session.subject}</p>
-                                        <p className="text-xs text-muted-foreground">
+                                        <p className="font-semibold text-sm text-slate-900">{session.subject}</p>
+                                        <p className="text-xs text-slate-500">
                                           {session.createdAt?.toDate ? session.createdAt.toDate().toLocaleDateString() : 'N/A'} • {session.department}
                                         </p>
                                     </button>
                                 ))
                             ) : (
-                                <p className="text-xs text-muted-foreground text-center py-6">No history found.</p>
+                                <p className="text-xs text-slate-400 text-center py-6 italic">No history found.</p>
                             )}
                         </CardContent>
                     </Card>
                 </TabsContent>
                 <TabsContent value="timetable" className="mt-4">
-                    <Card>
+                    <Card className="border-slate-200">
                         <CardHeader className="pb-3">
                             <CardTitle className="text-sm font-medium">Add to Timetable</CardTitle>
                         </CardHeader>
-                        <CardContent className="space-y-3">
-                            <Input placeholder="Subject" value={ttSubject} onChange={e => setTtSubject(e.target.value)} />
-                            <Select value={ttDay} onValueChange={setTtDay}>
-                                <SelectTrigger><SelectValue placeholder="Select Day" /></SelectTrigger>
-                                <SelectContent>
-                                    {DAYS.map(day => <SelectItem key={day} value={day}>{day}</SelectItem>)}
-                                </SelectContent>
-                            </Select>
-                            <div className="grid grid-cols-2 gap-2">
-                                <Input type="time" value={ttStart} onChange={e => setTtStart(e.target.value)} />
-                                <Input type="time" value={ttEnd} onChange={e => setTtEnd(e.target.value)} />
+                        <CardContent className="space-y-4">
+                            <div className="space-y-2">
+                                <Label>Subject Name</Label>
+                                <Input placeholder="e.g. Physics" value={ttSubject} onChange={e => setTtSubject(e.target.value)} />
                             </div>
-                            <Input placeholder="Room (Optional)" value={ttRoom} onChange={e => setTtRoom(e.target.value)} />
-                            <Button size="sm" className="w-full" onClick={handleAddTimetableEntry}>Add Entry</Button>
+                            <div className="space-y-2">
+                                <Label>Day of Week</Label>
+                                <Select value={ttDay} onValueChange={setTtDay}>
+                                    <SelectTrigger><SelectValue placeholder="Select Day" /></SelectTrigger>
+                                    <SelectContent>
+                                        {DAYS.map(day => <SelectItem key={day} value={day}>{day}</SelectItem>)}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            
+                            <div className="grid gap-3">
+                                <Label>Start Time</Label>
+                                <div className="flex gap-2">
+                                    <Select value={ttStartH} onValueChange={setTtStartH}>
+                                        <SelectTrigger className="w-[70px]"><SelectValue /></SelectTrigger>
+                                        <SelectContent>{HOURS.map(h => <SelectItem key={h} value={h}>{h}</SelectItem>)}</SelectContent>
+                                    </Select>
+                                    <Select value={ttStartM} onValueChange={setTtStartM}>
+                                        <SelectTrigger className="w-[70px]"><SelectValue /></SelectTrigger>
+                                        <SelectContent>{MINUTES.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
+                                    </Select>
+                                    <Select value={ttStartP} onValueChange={setTtStartP}>
+                                        <SelectTrigger className="w-[80px]"><SelectValue /></SelectTrigger>
+                                        <SelectContent>{PERIODS.map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
+                                    </Select>
+                                </div>
+                            </div>
+
+                            <div className="grid gap-3">
+                                <Label>End Time</Label>
+                                <div className="flex gap-2">
+                                    <Select value={ttEndH} onValueChange={setTtEndH}>
+                                        <SelectTrigger className="w-[70px]"><SelectValue /></SelectTrigger>
+                                        <SelectContent>{HOURS.map(h => <SelectItem key={h} value={h}>{h}</SelectItem>)}</SelectContent>
+                                    </Select>
+                                    <Select value={ttEndM} onValueChange={setTtEndM}>
+                                        <SelectTrigger className="w-[70px]"><SelectValue /></SelectTrigger>
+                                        <SelectContent>{MINUTES.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
+                                    </Select>
+                                    <Select value={ttEndP} onValueChange={setTtEndP}>
+                                        <SelectTrigger className="w-[80px]"><SelectValue /></SelectTrigger>
+                                        <SelectContent>{PERIODS.map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
+                                    </Select>
+                                </div>
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label>Room / Location</Label>
+                                <Input placeholder="Room 402 (Optional)" value={ttRoom} onChange={e => setTtRoom(e.target.value)} />
+                            </div>
+                            <Button size="sm" className="w-full bg-slate-800 hover:bg-slate-900" onClick={handleAddTimetableEntry}>Add Entry</Button>
                         </CardContent>
                     </Card>
                 </TabsContent>
@@ -367,9 +418,9 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
 
         <div className="lg:col-span-2">
             <Tabs defaultValue="session" className="w-full">
-                <TabsList className="mb-4">
-                    <TabsTrigger value="session">Session View</TabsTrigger>
-                    <TabsTrigger value="full-timetable">Full Timetable</TabsTrigger>
+                <TabsList className="mb-4 bg-slate-100 p-1">
+                    <TabsTrigger value="session" className="data-[state=active]:bg-white">Session View</TabsTrigger>
+                    <TabsTrigger value="full-timetable" className="data-[state=active]:bg-white">Full Timetable</TabsTrigger>
                 </TabsList>
                 
                 <TabsContent value="session">
@@ -377,25 +428,25 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                         <>
                             <Collapsible defaultOpen className="mb-6">
                                 <CollapsibleTrigger asChild>
-                                     <Button variant="outline" className="w-full justify-between mb-2">
+                                     <Button variant="outline" className="w-full justify-between mb-2 border-slate-200">
                                         <span className="flex items-center gap-2">
-                                            {currentSession?.isEnded ? <History className="h-4 w-4 text-muted-foreground"/> : <Activity className="h-4 w-4 text-green-500 animate-pulse"/>}
+                                            {currentSession?.isEnded ? <History className="h-4 w-4 text-slate-400"/> : <Activity className="h-4 w-4 text-green-500 animate-pulse"/>}
                                             {currentSession?.isEnded ? "Archived Session" : "Active Session"} - {currentSession?.code}
                                         </span>
                                         <ChevronDown className="h-4 w-4" />
                                     </Button>
                                 </CollapsibleTrigger>
                                 <CollapsibleContent>
-                                     <Card>
+                                     <Card className="border-indigo-100 bg-indigo-50/30">
                                         <CardHeader className="flex flex-row items-center justify-between pb-2">
                                             <div>
-                                                <CardTitle>{currentSession?.subject}</CardTitle>
-                                                <CardDescription>{currentSession?.department} - Semester {currentSession?.semester}</CardDescription>
+                                                <CardTitle className="text-slate-900">{currentSession?.subject}</CardTitle>
+                                                <CardDescription className="text-slate-500">{currentSession?.department} - Semester {currentSession?.semester}</CardDescription>
                                             </div>
                                             {!currentSession?.isEnded && (
                                                 <div className="flex items-center gap-2">
                                                     {timeLeft && (
-                                                      <div className="flex items-center gap-1.5 px-3 py-1 bg-primary/10 text-primary rounded-full text-xs font-mono font-bold">
+                                                      <div className="flex items-center gap-1.5 px-3 py-1 bg-indigo-100 text-indigo-700 rounded-full text-xs font-mono font-bold">
                                                         <Clock className="h-3 w-3" />
                                                         {timeLeft}
                                                       </div>
@@ -409,19 +460,19 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                                         <CardContent className="flex flex-col sm:flex-row items-center gap-6">
                                             <div className="flex-1 space-y-4">
                                                 <div className="flex items-center gap-2">
-                                                    <p className="text-2xl font-bold tracking-widest bg-muted px-4 py-2 rounded-lg font-mono">
+                                                    <p className="text-2xl font-bold tracking-widest bg-white border border-slate-200 px-4 py-2 rounded-lg font-mono text-slate-800 shadow-sm">
                                                         {selectedSessionCode}
                                                     </p>
                                                     <Button variant="ghost" size="icon" onClick={() => copyCode(selectedSessionCode)}>
-                                                        <Copy className="h-5 w-5" />
+                                                        <Copy className="h-5 w-5 text-indigo-500" />
                                                     </Button>
                                                 </div>
                                                 <div className="space-y-1">
-                                                  <p className="text-xs text-muted-foreground">
+                                                  <p className="text-xs text-slate-500">
                                                     Created: {currentSession?.createdAt?.toDate ? currentSession.createdAt.toDate().toLocaleString() : 'N/A'}
                                                   </p>
                                                   {currentSession?.expiresAt && (
-                                                    <p className="text-xs text-muted-foreground">
+                                                    <p className="text-xs text-slate-500">
                                                       Ends at: {new Date(currentSession.expiresAt).toLocaleTimeString()}
                                                     </p>
                                                   )}
@@ -429,16 +480,17 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                                             </div>
                                             {!currentSession?.isEnded && (
                                                 <div className="flex flex-col items-center justify-center gap-2">
-                                                    <div className="p-2 bg-white rounded-lg border">
+                                                    <div className="p-2 bg-white rounded-xl border border-indigo-100 shadow-sm">
                                                         <Image
                                                         src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${selectedSessionCode}&qzone=1`}
                                                         alt="Session QR Code"
-                                                        width={150}
-                                                        height={150}
+                                                        width={140}
+                                                        height={140}
                                                         unoptimized
+                                                        className="rounded-lg"
                                                         />
                                                     </div>
-                                                    <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Scan to Join</p>
+                                                    <p className="text-[10px] text-indigo-400 font-semibold uppercase tracking-widest">Scan to Join</p>
                                                 </div>
                                             )}
                                         </CardContent>
@@ -448,46 +500,48 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                             <AttendanceTable attendees={attendees || []} />
                         </>
                     ) : (
-                        <Card className="flex flex-col items-center justify-center h-full min-h-[400px] border-dashed">
+                        <Card className="flex flex-col items-center justify-center h-full min-h-[400px] border-dashed border-slate-300 bg-slate-50/50">
                             <div className="text-center p-6">
-                                <Activity className="h-12 w-12 text-muted-foreground/20 mx-auto mb-4" />
-                                <CardTitle className="text-muted-foreground">No Session Selected</CardTitle>
-                                <CardDescription>Select an active session to track live data or view history.</CardDescription>
+                                <div className="bg-slate-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                                    <Activity className="h-8 w-8 text-slate-300" />
+                                </div>
+                                <CardTitle className="text-slate-400 font-medium">No Session Selected</CardTitle>
+                                <CardDescription className="text-slate-400">Select an active session to track live data or view history.</CardDescription>
                             </div>
                         </Card>
                     )}
                 </TabsContent>
 
                 <TabsContent value="full-timetable">
-                    <Card>
+                    <Card className="border-slate-200">
                         <CardHeader>
-                            <CardTitle>Weekly Schedule</CardTitle>
+                            <CardTitle className="text-slate-800">Weekly Schedule</CardTitle>
                             <CardDescription>Your planned classes for the week.</CardDescription>
                         </CardHeader>
                         <CardContent>
                             {timetable.length > 0 ? (
                                 <Table>
-                                    <TableHeader>
+                                    <TableHeader className="bg-slate-50">
                                         <TableRow>
-                                            <TableHead>Day</TableHead>
-                                            <TableHead>Subject</TableHead>
-                                            <TableHead>Time</TableHead>
-                                            <TableHead>Room</TableHead>
-                                            <TableHead className="text-right">Action</TableHead>
+                                            <TableHead className="font-bold text-slate-700">Day</TableHead>
+                                            <TableHead className="font-bold text-slate-700">Subject</TableHead>
+                                            <TableHead className="font-bold text-slate-700">Time</TableHead>
+                                            <TableHead className="font-bold text-slate-700">Room</TableHead>
+                                            <TableHead className="text-right font-bold text-slate-700">Action</TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
                                         {timetable
                                             .sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day))
                                             .map((entry) => (
-                                            <TableRow key={entry.id}>
-                                                <TableCell className="font-medium">{entry.day}</TableCell>
-                                                <TableCell>{entry.subject}</TableCell>
-                                                <TableCell>{entry.startTime} - {entry.endTime}</TableCell>
-                                                <TableCell>{entry.room || "N/A"}</TableCell>
+                                            <TableRow key={entry.id} className="hover:bg-slate-50 transition-colors">
+                                                <TableCell className="font-semibold text-slate-700">{entry.day}</TableCell>
+                                                <TableCell className="text-indigo-600 font-medium">{entry.subject}</TableCell>
+                                                <TableCell className="font-mono text-xs">{entry.startTime} - {entry.endTime}</TableCell>
+                                                <TableCell className="text-slate-500">{entry.room || "N/A"}</TableCell>
                                                 <TableCell className="text-right">
                                                     <Button variant="ghost" size="icon" onClick={() => removeTimetableEntry(entry.id)}>
-                                                        <Trash2 className="h-4 w-4 text-destructive" />
+                                                        <Trash2 className="h-4 w-4 text-red-400" />
                                                     </Button>
                                                 </TableCell>
                                             </TableRow>
@@ -496,8 +550,10 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                                 </Table>
                             ) : (
                                 <div className="text-center py-12">
-                                    <CalendarIcon className="h-12 w-12 text-muted-foreground/20 mx-auto mb-4" />
-                                    <p className="text-muted-foreground">Your timetable is empty.</p>
+                                    <div className="bg-slate-50 w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-4">
+                                        <CalendarIcon className="h-10 w-10 text-slate-200" />
+                                    </div>
+                                    <p className="text-slate-400 italic">Your timetable is empty. Add entries from the Schedule tab.</p>
                                 </div>
                             )}
                         </CardContent>
