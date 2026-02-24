@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,59 +12,44 @@ import type { User, AttendanceRecord, Session } from "@/lib/types";
 import { useToast } from "@/hooks/use-toast";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { initializeFirebase, useCollection } from "@/firebase";
+import { collection, query, where, addDoc, serverTimestamp, updateDoc, doc, orderBy } from "firebase/firestore";
 
 interface TeacherDashboardProps {
   user: User;
 }
 
 export function TeacherDashboard({ user }: TeacherDashboardProps) {
-  const [activeSessions, setActiveSessions] = useState<Session[]>([]);
-  const [historySessions, setHistorySessions] = useState<Session[]>([]);
-  const [attendees, setAttendees] = useState<AttendanceRecord[]>([]);
+  const { firestore: db } = initializeFirebase();
   const [selectedSessionCode, setSelectedSessionCode] = useState<string | null>(null);
-  
   const [department, setDepartment] = useState("");
   const [semester, setSemester] = useState("");
   const [subject, setSubject] = useState("");
-  
   const { toast } = useToast();
-  
-  const loadSessions = () => {
-    const allSessionsString = localStorage.getItem("active_sessions_list");
-    if (allSessionsString) {
-      const allSessions: Session[] = JSON.parse(allSessionsString);
-      const teacherSessions = allSessions.filter(s => s.teacherId === user.id);
-      setActiveSessions(teacherSessions.filter(s => !s.isEnded));
-      setHistorySessions(teacherSessions.filter(s => s.isEnded).sort((a, b) => 
-        new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
-      ));
-    }
-  };
 
-  useEffect(() => {
-    loadSessions();
-  }, [user.id]);
+  const sessionsQuery = useMemo(() => {
+    return query(
+      collection(db, "sessions"),
+      where("teacherId", "==", user.id),
+      orderBy("createdAt", "desc")
+    );
+  }, [db, user.id]);
 
-  useEffect(() => {
-    if (!selectedSessionCode) {
-        setAttendees([]);
-        return;
-    };
+  const { data: allTeacherSessions } = useCollection<Session>(sessionsQuery);
 
-    const fetchRecords = () => {
-      const recordsString = localStorage.getItem("attendance_records");
-      if (recordsString) {
-        const allRecords: AttendanceRecord[] = JSON.parse(recordsString);
-        const sessionRecords = allRecords.filter(r => r.sessionCode === selectedSessionCode);
-        setAttendees(sessionRecords.sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()));
-      }
-    };
+  const activeSessions = allTeacherSessions?.filter(s => !s.isEnded) || [];
+  const historySessions = allTeacherSessions?.filter(s => s.isEnded) || [];
 
-    fetchRecords();
-    const interval = setInterval(fetchRecords, 3000); 
+  const attendanceQuery = useMemo(() => {
+    if (!selectedSessionCode) return null;
+    return query(
+      collection(db, "attendance"),
+      where("sessionCode", "==", selectedSessionCode),
+      orderBy("timestamp", "desc")
+    );
+  }, [db, selectedSessionCode]);
 
-    return () => clearInterval(interval);
-  }, [selectedSessionCode]);
+  const { data: attendees } = useCollection<AttendanceRecord>(attendanceQuery);
 
   const handleCreateSession = () => {
     if (!department || !semester || !subject) {
@@ -76,25 +61,20 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
       return;
     }
     const code = Math.floor(100000 + Math.random() * 900000).toString();
-    const newSession: Session = { 
-      code, 
-      department, 
-      semester, 
-      subject, 
+    
+    addDoc(collection(db, "sessions"), {
+      code,
+      department,
+      semester,
+      subject,
       teacherId: user.id,
       isEnded: false,
-      createdAt: new Date().toISOString()
-    };
-    
-    const allSessionsString = localStorage.getItem("active_sessions_list");
-    const allSessions: Session[] = allSessionsString ? JSON.parse(allSessionsString) : [];
-    const updatedAllSessions = [...allSessions, newSession];
-    localStorage.setItem("active_sessions_list", JSON.stringify(updatedAllSessions));
+      createdAt: serverTimestamp(),
+    });
 
     setDepartment("");
     setSemester("");
     setSubject("");
-    loadSessions();
     setSelectedSessionCode(code);
 
     toast({
@@ -103,21 +83,17 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
     });
   };
 
-  const endSession = (codeToEnd: string) => {
-    const allSessionsString = localStorage.getItem("active_sessions_list");
-    if (allSessionsString) {
-      const allSessions: Session[] = JSON.parse(allSessionsString);
-      const updatedSessions = allSessions.map(s => 
-        s.code === codeToEnd ? { ...s, isEnded: true } : s
-      );
-      localStorage.setItem("active_sessions_list", JSON.stringify(updatedSessions));
+  const endSession = (sessionCode: string) => {
+    const sessionToUpdate = activeSessions.find(s => s.code === sessionCode);
+    if (sessionToUpdate) {
+      updateDoc(doc(db, "sessions", sessionToUpdate.id), {
+        isEnded: true,
+      });
+      toast({
+        title: "Session Ended",
+        description: "The attendance session has been moved to history.",
+      });
     }
-    
-    loadSessions();
-    toast({
-      title: "Session Ended",
-      description: "The attendance session has been moved to history.",
-    });
   };
 
   const copyCode = (code: string) => {
@@ -125,7 +101,7 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
     toast({ title: "Copied!", description: "Session code copied to clipboard." });
   };
 
-  const currentSession = [...activeSessions, ...historySessions].find(s => s.code === selectedSessionCode);
+  const currentSession = allTeacherSessions?.find(s => s.code === selectedSessionCode);
 
   return (
     <div className="container mx-auto">
@@ -178,7 +154,7 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                             {activeSessions.length > 0 ? (
                                 activeSessions.map(session => (
                                     <button
-                                        key={session.code}
+                                        key={session.id}
                                         className={`w-full text-left px-4 py-3 border-b last:border-0 hover:bg-muted/50 transition-colors ${selectedSessionCode === session.code ? "bg-muted" : ""}`}
                                         onClick={() => setSelectedSessionCode(session.code)}
                                     >
@@ -201,12 +177,14 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                             {historySessions.length > 0 ? (
                                 historySessions.map(session => (
                                     <button
-                                        key={session.code}
+                                        key={session.id}
                                         className={`w-full text-left px-4 py-3 border-b last:border-0 hover:bg-muted/50 transition-colors ${selectedSessionCode === session.code ? "bg-muted" : ""}`}
                                         onClick={() => setSelectedSessionCode(session.code)}
                                     >
                                         <p className="font-semibold text-sm">{session.subject}</p>
-                                        <p className="text-xs text-muted-foreground">{new Date(session.createdAt || '').toLocaleDateString()} • {session.department}</p>
+                                        <p className="text-xs text-muted-foreground">
+                                          {session.createdAt?.toDate ? session.createdAt.toDate().toLocaleDateString() : 'N/A'} • {session.department}
+                                        </p>
                                     </button>
                                 ))
                             ) : (
@@ -255,7 +233,7 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                                             </Button>
                                         </div>
                                         {currentSession?.isEnded && (
-                                             <p className="text-xs text-muted-foreground">This session ended on {new Date(currentSession.createdAt || '').toLocaleString()}</p>
+                                             <p className="text-xs text-muted-foreground">This session ended on {currentSession.createdAt?.toDate ? currentSession.createdAt.toDate().toLocaleString() : 'N/A'}</p>
                                         )}
                                     </div>
                                     {!currentSession?.isEnded && (
@@ -275,7 +253,7 @@ export function TeacherDashboard({ user }: TeacherDashboardProps) {
                             </Card>
                         </CollapsibleContent>
                     </Collapsible>
-                    <AttendanceTable attendees={attendees} />
+                    <AttendanceTable attendees={attendees || []} />
                 </>
             ) : (
                 <Card className="flex flex-col items-center justify-center h-full min-h-[400px] border-dashed">

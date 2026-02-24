@@ -1,4 +1,3 @@
-
 "use client";
 
 import { z } from "zod";
@@ -30,9 +29,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { LogIn, UserPlus } from "lucide-react";
-import type { User } from "@/lib/types";
+import { LogIn, UserPlus, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useState } from "react";
+import { 
+  getFirestore, 
+  collection, 
+  query, 
+  where, 
+  getDocs, 
+  addDoc, 
+  serverTimestamp 
+} from "firebase/firestore";
+import { initializeFirebase } from "@/firebase";
 
 const loginSchema = z.object({
   email: z.string().email({ message: "Invalid email address." }),
@@ -55,47 +64,13 @@ const signupSchema = z.object({
     path: ["enrollmentNumber"],
 });
 
-
-const defaultUsers = [
-  {
-    id: "1",
-    name: "vivek",
-    email: "vivekmer2008@gmail.com",
-    role: "student" as const,
-    password: "123123",
-    enrollmentNumber: "27"
-  },
-  {
-    id: "2",
-    name: "urvish",
-    email: "urvish123@gmail.com",
-    role: "teacher" as const,
-    password: "123123",
-  },
-];
-
-
-// Mock user store
-const getMockUsers = (): (User & { password: string })[] => {
-  if (typeof window === "undefined") return [];
-  const users = localStorage.getItem("mock_users");
-  if (!users) {
-    const initialUsers = defaultUsers;
-    saveMockUsers(initialUsers);
-    return initialUsers;
-  }
-  return users ? JSON.parse(users) : [];
-};
-
-const saveMockUsers = (users: (User & { password: string })[]) => {
-  localStorage.setItem("mock_users", JSON.stringify(users));
-};
-
 export function AuthCard() {
   const router = useRouter();
   const { toast } = useToast();
+  const [loading, setLoading] = useState(false);
+  const { firestore: db } = initializeFirebase();
 
-  const handleAuthSuccess = (user: User) => {
+  const handleAuthSuccess = (user: any) => {
     localStorage.setItem("user", JSON.stringify(user));
     router.push("/dashboard");
   };
@@ -112,41 +87,67 @@ export function AuthCard() {
 
   const role = signupForm.watch("role");
 
-  function onLoginSubmit(values: z.infer<typeof loginSchema>) {
-    const users = getMockUsers();
-    const foundUser = users.find(
-      (u) => u.email === values.email && u.password === values.password
-    );
+  async function onLoginSubmit(values: z.infer<typeof loginSchema>) {
+    setLoading(true);
+    try {
+      const usersRef = collection(db, "users");
+      const q = query(usersRef, where("email", "==", values.email), where("password", "==", values.password));
+      const querySnapshot = await getDocs(q);
 
-    if (foundUser) {
-      const { password, ...userToSave } = foundUser;
-      handleAuthSuccess(userToSave);
-    } else {
+      if (!querySnapshot.empty) {
+        const userDoc = querySnapshot.docs[0];
+        const userData = userDoc.data();
+        handleAuthSuccess({ id: userDoc.id, ...userData });
+      } else {
+        toast({
+          title: "Login Failed",
+          description: "Invalid email or password.",
+          variant: "destructive",
+        });
+      }
+    } catch (error: any) {
       toast({
-        title: "Login Failed",
-        description: "Invalid email or password.",
+        title: "Error",
+        description: error.message,
         variant: "destructive",
       });
+    } finally {
+      setLoading(false);
     }
   }
 
-  function onSignupSubmit(values: z.infer<typeof signupSchema>) {
-    const users = getMockUsers();
-    if (users.some((u) => u.email === values.email)) {
+  async function onSignupSubmit(values: z.infer<typeof signupSchema>) {
+    setLoading(true);
+    try {
+      const usersRef = collection(db, "users");
+      const q = query(usersRef, where("email", "==", values.email));
+      const querySnapshot = await getDocs(q);
+
+      if (!querySnapshot.empty) {
+        toast({
+          title: "Signup Failed",
+          description: "An account with this email already exists.",
+          variant: "destructive",
+        });
+        setLoading(false);
+        return;
+      }
+
+      const userDoc = await addDoc(usersRef, {
+        ...values,
+        createdAt: serverTimestamp(),
+      });
+
+      handleAuthSuccess({ id: userDoc.id, ...values });
+    } catch (error: any) {
       toast({
-        title: "Signup Failed",
-        description: "An account with this email already exists.",
+        title: "Error",
+        description: error.message,
         variant: "destructive",
       });
-      return;
+    } finally {
+      setLoading(false);
     }
-
-    const newUser = { id: Date.now().toString(), ...values };
-    users.push(newUser);
-    saveMockUsers(users);
-
-    const { password, ...userToSave } = newUser;
-    handleAuthSuccess(userToSave);
   }
 
   return (
@@ -190,8 +191,8 @@ export function AuthCard() {
                     </FormItem>
                   )}
                 />
-                <Button type="submit" className="w-full" disabled={loginForm.formState.isSubmitting}>
-                  <LogIn />
+                <Button type="submit" className="w-full" disabled={loading}>
+                  {loading ? <Loader2 className="animate-spin" /> : <LogIn className="mr-2 h-4 w-4" />}
                   Login
                 </Button>
               </form>
@@ -281,8 +282,8 @@ export function AuthCard() {
                   )}
                 />
                 )}
-                <Button type="submit" className="w-full" disabled={signupForm.formState.isSubmitting}>
-                  <UserPlus />
+                <Button type="submit" className="w-full" disabled={loading}>
+                  {loading ? <Loader2 className="animate-spin" /> : <UserPlus className="mr-2 h-4 w-4" />}
                   Sign Up
                 </Button>
               </form>

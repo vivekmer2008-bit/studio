@@ -8,12 +8,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { KeyRound, QrCode, MapPin, CheckCircle, Loader2 } from "lucide-react";
 import type { User, AttendanceRecord, Session } from "@/lib/types";
 import { useToast } from "@/hooks/use-toast";
+import { initializeFirebase } from "@/firebase";
+import { collection, query, where, getDocs, addDoc, serverTimestamp } from "firebase/firestore";
 
 interface StudentDashboardProps {
   user: User;
 }
 
 export function StudentDashboard({ user }: StudentDashboardProps) {
+  const { firestore: db } = initializeFirebase();
   const [code, setCode] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [attendanceMarked, setAttendanceMarked] = useState(false);
@@ -42,14 +45,6 @@ export function StudentDashboard({ user }: StudentDashboardProps) {
     });
   };
 
-  const findActiveSessionByCode = (sessionCode: string): Session | undefined => {
-    const allSessionsString = localStorage.getItem("active_sessions_list");
-    if (!allSessionsString) return undefined;
-    const allSessions: Session[] = JSON.parse(allSessionsString);
-    // Only allow joining sessions that are NOT ended
-    return allSessions.find(s => s.code === sessionCode && !s.isEnded);
-  }
-
   const handleMarkAttendance = async (method: "code" | "qr") => {
     let sessionCode = code;
     if (method === 'qr') {
@@ -71,32 +66,26 @@ export function StudentDashboard({ user }: StudentDashboardProps) {
     }
 
     setIsProcessing(true);
-    setAttendanceMarked(false);
 
     try {
-      const activeSession = findActiveSessionByCode(sessionCode);
-      if (!activeSession) {
-        throw new Error("No active session found for this code. It may have ended or is incorrect.");
+      const sessionsRef = collection(db, "sessions");
+      const q = query(sessionsRef, where("code", "==", sessionCode), where("isEnded", "==", false));
+      const querySnapshot = await getDocs(q);
+
+      if (querySnapshot.empty) {
+        throw new Error("No active session found for this code.");
       }
       
-      const existingRecordsString = localStorage.getItem("attendance_records");
-      const existingRecords: AttendanceRecord[] = existingRecordsString ? JSON.parse(existingRecordsString) : [];
-      
-      const alreadyMarked = existingRecords.some(
-        (record) => record.studentName === user.name && record.sessionCode === activeSession.code
-      );
+      const attendanceRef = collection(db, "attendance");
+      const aq = query(attendanceRef, where("studentId", "==", user.id), where("sessionCode", "==", sessionCode));
+      const aqSnapshot = await getDocs(aq);
 
-      if(alreadyMarked) {
+      if(!aqSnapshot.empty) {
           toast({
               title: "Already Marked",
               description: "You have already marked your attendance for this session.",
-              variant: "default",
           });
           setAttendanceMarked(true);
-          const existingRecord = existingRecords.find(r => r.studentName === user.name && r.sessionCode === activeSession.code);
-          if (existingRecord?.location) {
-            setLocation(existingRecord.location);
-          }
           setIsProcessing(false);
           return;
       }
@@ -104,28 +93,24 @@ export function StudentDashboard({ user }: StudentDashboardProps) {
       toast({ title: "Getting your location..." });
       const userLocation = await getLocation();
 
-      const newRecord: AttendanceRecord = {
-        id: `att-${Date.now()}-${user.id}`,
+      await addDoc(attendanceRef, {
+        studentId: user.id,
         studentName: user.name,
-        enrollmentNumber: user.enrollmentNumber,
-        timestamp: new Date(),
+        enrollmentNumber: user.enrollmentNumber || "",
+        timestamp: serverTimestamp(),
         location: userLocation,
-        sessionCode: activeSession.code,
-      };
-
-      const updatedRecords = [...existingRecords, newRecord];
-      localStorage.setItem("attendance_records", JSON.stringify(updatedRecords));
+        sessionCode: sessionCode,
+      });
 
       setAttendanceMarked(true);
       toast({
         title: "Success!",
         description: "Your attendance has been marked.",
-        variant: "default",
       });
-    } catch (error) {
+    } catch (error: any) {
       toast({
         title: "Error",
-        description: (error as Error).message,
+        description: error.message,
         variant: "destructive",
       });
     } finally {

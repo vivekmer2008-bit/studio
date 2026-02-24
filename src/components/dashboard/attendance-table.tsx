@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -49,7 +48,9 @@ export function AttendanceTable({ attendees }: AttendanceTableProps) {
                 <TableRow key={record.id} className="animate-in fade-in-0 slide-in-from-top-4 duration-500">
                   <TableCell className="font-medium">{record.studentName}</TableCell>
                   <TableCell>{record.enrollmentNumber || "N/A"}</TableCell>
-                  <TableCell>{format(new Date(record.timestamp), "p")}</TableCell>
+                  <TableCell>
+                    {record.timestamp?.toDate ? format(record.timestamp.toDate(), "p") : "N/A"}
+                  </TableCell>
                   <TableCell className="text-xs">
                     {record.location ? (
                       <a
